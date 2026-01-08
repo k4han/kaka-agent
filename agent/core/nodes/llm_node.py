@@ -15,8 +15,7 @@ def create_llm_call(llm_with_tools):
     """
     def llm_call(state: AgentState):
         """LLM decides whether to call a tool or not"""
-        active_skills = state.get("active_skills", [])
-        system_message = get_system_instruction(state["working_dir"], active_skills)
+        system_message = get_system_instruction(state["working_dir"])
         # print("System Instruction:", system_message)
         # print("="*50)
         result = llm_with_tools.invoke(

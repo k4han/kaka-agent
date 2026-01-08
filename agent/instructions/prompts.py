@@ -1,5 +1,4 @@
-from .skill_loader import load_skills, load_skill_detail
-from typing import List, Optional
+from .skill_loader import load_skills
 
 SYSTEM_INSTRUCTION = """You are an AI coding assistant. You help users with programming tasks, code generation, and file operations.
 
@@ -122,21 +121,10 @@ Remember: Implement directly when the user requests a feature or fix. Avoid aski
 """
 
 
-def get_system_instruction(working_dir: str, active_skills: Optional[List[str]] = None) -> str:
+def get_system_instruction(working_dir: str) -> str:
     skills = load_skills(working_dir)
 
-    prompt = SYSTEM_INSTRUCTION2.format(
+    return SYSTEM_INSTRUCTION2.format(
         working_dir=working_dir,
         skills=skills,
     )
-
-    if active_skills:
-        prompt += "\n\n## ACTIVE SKILLS CONTEXT:\n"
-        for skill in active_skills:
-            try:
-                content = load_skill_detail(working_dir, skill)
-                prompt += f"\n### Skill: {skill}\n{content}\n"
-            except Exception:
-                continue
-                
-    return prompt

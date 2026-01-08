@@ -18,29 +18,13 @@ def create_tool_node(tools_by_name: dict):
     def tool_node(state: AgentState):
         """Performs the tool call"""
         result = []
-        active_skills = state.get("active_skills", [])
-        if active_skills is None:
-            active_skills = []
-        active_skills = list(active_skills)
-
         for tool_call in state["messages"][-1].tool_calls:
             tool = tools_by_name[tool_call["name"]]
             observation = tool.invoke(tool_call["args"])
             result.append(
                 ToolMessage(content=observation, tool_call_id=tool_call["id"])
             )
-
-            # Update active_skills
-            if tool_call["name"] == "load_skill":
-                skill_name = tool_call["args"].get("skill_name")
-                if skill_name and skill_name not in active_skills:
-                    active_skills.append(skill_name)
-            elif tool_call["name"] == "unload_skill":
-                skill_name = tool_call["args"].get("skill_name")
-                if skill_name and skill_name in active_skills:
-                    active_skills.remove(skill_name)
-
-        return {"messages": result, "active_skills": active_skills}
+        return {"messages": result}
 
     return tool_node
 

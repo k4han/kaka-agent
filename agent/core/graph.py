@@ -37,9 +37,8 @@ def get_default_tools(root_dir: str):
             list_terminal_sessions,
             close_terminal_sessions,
         ])
-        from agent.tools import load_skill, unload_skill
+        from agent.tools import load_skill
         tools.append(load_skill)
-        tools.append(unload_skill)
     except ImportError as e:
         print(f"ImportError: {e}")
         pass

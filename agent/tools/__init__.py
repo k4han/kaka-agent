@@ -14,7 +14,7 @@ from agent.tools.file import (
     read_file,
     write_file,
 )
-from agent.tools.skill import load_skill, unload_skill
+from agent.tools.skill import load_skill
 
 __all__ = [
     # File tools
@@ -33,5 +33,4 @@ __all__ = [
     "close_terminal_sessions",
     # Skill tools
     "load_skill",
-    "unload_skill",
 ]
