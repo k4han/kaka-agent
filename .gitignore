@@ -1,0 +1,12 @@
+.ruff_cache/
+.vscode/
+__pycache__/
+.skills/
+.env
+.env.*
+.ipynb_checkpoints/
+.DS_Store
+*.log
+
+.venv/
+
