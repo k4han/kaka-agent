@@ -3,9 +3,7 @@ from agent.instructions.skill_loader import load_skill_detail
 
 @tool
 def load_skill(skill_name: str) -> str:
-    """Load a specialized skill prompt.
+    """Load a specialized skill prompt from ~/.kaka-agent/skill/<skill_name>/SKILL.md
     """
-    import os
-    working_dir = os.getcwd()
-    return load_skill_detail(working_dir, skill_name)
+    return load_skill_detail(skill_name)
 

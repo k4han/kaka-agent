@@ -2,11 +2,14 @@ import re
 from pathlib import Path
 
 
-def load_skills(working_dir: str) -> str:
-    """Đọc tất cả SKILL.md từ .skills/<tên skill>/SKILL.md và trích xuất name, description."""
-    skills_dir = Path(working_dir) / ".skills"
-    import os
-    skills_dir = Path(os.getcwd()) / ".skills"
+def _get_skills_dir() -> Path:
+    """Trả về đường dẫn tới thư mục skills: ~/.kaka-agent/skill/"""
+    return Path.home() / ".kaka-agent" / "skill"
+
+
+def load_skills() -> str:
+    """Đọc tất cả SKILL.md từ ~/.kaka-agent/skill/<tên skill>/SKILL.md và trích xuất name, description."""
+    skills_dir = _get_skills_dir()
     skills_info = []
 
     if not skills_dir.exists():
@@ -35,21 +38,20 @@ def load_skills(working_dir: str) -> str:
     return ""
 
 
-def load_skill_detail(working_dir: str, skill_name: str) -> str:
-    """Đọc chi tiết một skill từ .skills/<skill_name>/SKILL.md.
+def load_skill_detail(skill_name: str) -> str:
+    """Đọc chi tiết một skill từ ~/.kaka-agent/skill/<skill_name>/SKILL.md.
 
     Args:
-        working_dir: Thư mục làm việc chứa folder .skills
         skill_name: Tên folder của skill (e.g., "web-test", "pdf-processing")
 
     Returns:
         Markdown string với format: # Skill: <name>\n\n<content>
     """
-    skills_dir = Path(working_dir) / ".skills"
+    skills_dir = _get_skills_dir()
     skill_path = skills_dir / skill_name / "SKILL.md"
 
     if not skills_dir.exists():
-        return f"# Error\n\n.skills folder not found in {working_dir}"
+        return f"# Error\n\n~/.kaka-agent/skill/ folder not found"
 
     if not skill_path.exists():
         available = [f.name for f in skills_dir.iterdir() if f.is_dir() and (f / "SKILL.md").exists()]
@@ -74,16 +76,13 @@ def load_skill_detail(working_dir: str, skill_name: str) -> str:
         return f"# Error\n\nError reading skill '{skill_name}': {str(e)}"
 
 
-def list_available_skills(working_dir: str) -> list[dict]:
+def list_available_skills() -> list[dict]:
     """Liệt kê tất cả skills với thông tin chi tiết.
-
-    Args:
-        working_dir: Thư mục làm việc chứa folder .skills
 
     Returns:
         List các dict chứa thông tin skill: {folder, name, description}
     """
-    skills_dir = Path(working_dir) / ".skills"
+    skills_dir = _get_skills_dir()
     skills = []
 
     if not skills_dir.exists():

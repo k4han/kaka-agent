@@ -122,8 +122,9 @@ Remember: Implement directly when the user requests a feature or fix. Avoid aski
 
 
 def get_system_instruction(working_dir: str) -> str:
-    skills = load_skills(working_dir)
+    skills = load_skills()
 
+    print("skills: ", skills)
     return SYSTEM_INSTRUCTION2.format(
         working_dir=working_dir,
         skills=skills,
