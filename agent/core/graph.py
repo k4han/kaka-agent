@@ -40,6 +40,13 @@ def get_default_tools(root_dir: str):
     except ImportError as e:
         print(f"load_skill ImportError: {e}")
 
+    # Web tools
+    try:
+        from agent.tools.web import WebToolkit
+        tools.extend(WebToolkit().get_tools())
+    except ImportError as e:
+        print(f"WebToolkit ImportError: {e}")
+
     return tools
 
 

@@ -11,8 +11,8 @@ agent = create_agent(
 config = {"configurable": {"thread_id": "1"}, "recursion_limit": 100}
 
 
-user_input = "viết ứng dụng rút gọn link bằng flask"
-
+# user_input = "tóm tắt dự án https://github.com/anthropics/original_performance_takehome"
+user_input = "cập nhật thông tin mới về ai tuần này"
 while True:
 
     for event in agent.stream({
