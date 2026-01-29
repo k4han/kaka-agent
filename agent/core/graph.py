@@ -1,6 +1,5 @@
 from typing import List, Optional
 
-from langchain_community.agent_toolkits import FileManagementToolkit
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
@@ -10,38 +9,36 @@ from agent.providers import create_llm
 
 
 def get_default_tools(root_dir: str):
-    """Lấy danh sách tools mặc định
+    """Get default tools list
 
     Args:
-        root_dir: Thư mục gốc cho file management
+        root_dir: Root directory for file management and bash
 
     Returns:
-        List các tools
+        List of tools
     """
-    # File management tools
-    tools = FileManagementToolkit(root_dir=root_dir).get_tools()
+    tools = []
 
-    # Import bash tools
+    # File management tools
     try:
-        from agent.tools.bash import (
-            close_terminal_sessions,
-            create_terminal_session,
-            execute_terminal_command,
-            get_session_output,
-            list_terminal_sessions,
-        )
-        tools.extend([
-            create_terminal_session,
-            execute_terminal_command,
-            get_session_output,
-            list_terminal_sessions,
-            close_terminal_sessions,
-        ])
+        from agent.tools.file import FileToolkit
+        tools.extend(FileToolkit(working_dir=root_dir).get_tools())
+    except ImportError as e:
+        print(f"FileToolkit ImportError: {e}")
+
+    # Bash terminal tools
+    try:
+        from agent.tools.bash import BashToolkit
+        tools.extend(BashToolkit(working_dir=root_dir).get_tools())
+    except ImportError as e:
+        print(f"BashToolkit ImportError: {e}")
+
+    # Skill loader
+    try:
         from agent.tools import load_skill
         tools.append(load_skill)
     except ImportError as e:
-        print(f"ImportError: {e}")
-        pass
+        print(f"load_skill ImportError: {e}")
 
     return tools
 

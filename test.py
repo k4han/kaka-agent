@@ -1,16 +1,17 @@
 from agent.core.graph import create_agent
 
+working_dir = "C:/Kh4n_C/CODE_C/test_code_fix/f"
+
 agent = create_agent(
     provider="mistral",
     # model="gpt-5-mini",
-    root_dir="C:/Kh4n_C/CODE_C/test_code_fix/exam_api",
+    root_dir=working_dir,
 )
 
 config = {"configurable": {"thread_id": "1"}, "recursion_limit": 100}
 
 
-user_input = "kiểm thử api sau"
-working_dir = "C:/Kh4n_C/CODE_C/test_code_fix/exam_api"
+user_input = "viết ứng dụng rút gọn link bằng flask"
 
 while True:
 

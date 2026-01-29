@@ -34,7 +34,7 @@ def load_skills() -> str:
                         )
 
     if skills_info:
-        return "\n## AVAILABLE SKILLS:\n" + "\n".join(skills_info) + "\n"
+        return "\n## AVAILABLE SKILLS:\n\n" + "\n".join(skills_info) + "\n"
     return ""
 
 
@@ -51,7 +51,7 @@ def load_skill_detail(skill_name: str) -> str:
     skill_path = skills_dir / skill_name / "SKILL.md"
 
     if not skills_dir.exists():
-        return f"# Error\n\n~/.kaka-agent/skill/ folder not found"
+        return "# Error\n\n~/.kaka-agent/skill/ folder not found"
 
     if not skill_path.exists():
         available = [f.name for f in skills_dir.iterdir() if f.is_dir() and (f / "SKILL.md").exists()]
@@ -107,5 +107,3 @@ def list_available_skills() -> list[dict]:
                     })
 
     return skills
-
-

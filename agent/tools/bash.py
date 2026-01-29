@@ -4,9 +4,10 @@ import time
 import uuid
 from dataclasses import dataclass
 from queue import Empty, Queue
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
-from langchain.tools import tool
+from langchain_core.tools import StructuredTool
+from pydantic import BaseModel, Field
 
 
 @dataclass
@@ -24,10 +25,10 @@ class TerminalSessionManager:
         self.sessions: Dict[str, TerminalSession] = {}
 
     def create_session(self, working_dir: str, session_name: Optional[str] = None) -> str:
-        """Tạo terminal session mới với working directory"""
+        """Create a new terminal session with working directory"""
         session_id = session_name or f"term_{uuid.uuid4().hex[:8]}"
 
-        # Sử dụng PowerShell với cấu hình tối ưu
+        # Use PowerShell with optimized configuration
         process = subprocess.Popen(
             ["pwsh.exe", "-NoLogo", "-NoProfile", "-NoExit", "-Command", "-"],
             stdin=subprocess.PIPE,
@@ -70,15 +71,15 @@ class TerminalSessionManager:
 
         self.sessions[session_id] = session
 
-        # Chờ một chút để terminal khởi tạo
+        # Wait a bit for terminal to initialize
         time.sleep(0.2)
-        # Xóa bỏ các thông báo khởi tạo
+        # Clear initialization messages
         self._clear_queues(session)
 
         return session_id
 
     def _clear_queues(self, session: TerminalSession):
-        """Xóa các message khởi tạo không cần thiết"""
+        """Clear unnecessary initialization messages"""
         try:
             while not session.output_queue.empty():
                 session.output_queue.get_nowait()
@@ -93,33 +94,33 @@ class TerminalSessionManager:
         command: str,
         timeout: float = 5.0,
         wait_for_output: bool = True,
-    ) -> Dict[str, any]:
-        """Thực thi lệnh trong session"""
+    ) -> Dict[str, Any]:
+        """Execute command in session"""
         if session_id not in self.sessions:
-            return {"error": f"Session {session_id} không tồn tại"}
+            return {"error": f"Session {session_id} does not exist"}
 
         session = self.sessions[session_id]
 
         if not session.is_running or session.process.poll() is not None:
-            return {"error": f"Session {session_id} không còn hoạt động"}
+            return {"error": f"Session {session_id} is no longer active"}
 
-        # Cảnh báo nếu session có thể đang chạy background process
+        # Warning if session may have a background process running
         if (
             hasattr(session, "has_background_process")
             and session.has_background_process
         ):
             return {
-                "warning": f"Session {session_id} đang chạy background process. Nên tạo session mới để chạy lệnh.",
+                "warning": f"Session {session_id} has a background process running. Consider creating a new session.",
                 "session_id": session_id,
             }
 
         try:
-            # Gửi lệnh
+            # Send command
             session.process.stdin.write(command + "\n")
             session.process.stdin.flush()
 
             if not wait_for_output:
-                # Đánh dấu session đang có background process
+                # Mark session as having background process
                 session.has_background_process = True
                 return {
                     "session_id": session_id,
@@ -132,7 +133,7 @@ class TerminalSessionManager:
 
             start_time = time.time()
             last_output_time = start_time
-            idle_timeout = 30.0  # Timeout khi không có output mới
+            idle_timeout = 30.0  # Timeout when no new output
 
             while time.time() - start_time < timeout:
                 got_output = False
@@ -147,7 +148,7 @@ class TerminalSessionManager:
 
                 try:
                     err = session.error_queue.get_nowait()
-                    # Lọc bỏ các thông báo PSReadline không cần thiết
+                    # Filter out unnecessary PSReadline messages
                     if "PSReadline" not in err:
                         error_lines.append(err)
                     last_output_time = time.time()
@@ -155,7 +156,7 @@ class TerminalSessionManager:
                 except Empty:
                     pass
 
-                # Nếu không có output mới trong idle_timeout, coi như hoàn thành
+                # If no new output within idle_timeout, consider complete
                 if not got_output and (time.time() - last_output_time) > idle_timeout:
                     break
 
@@ -172,10 +173,10 @@ class TerminalSessionManager:
 
     def get_session_output(
         self, session_id: str, timeout: float = 1.0
-    ) -> Dict[str, any]:
-        """Lấy output từ background process"""
+    ) -> Dict[str, Any]:
+        """Get output from background process"""
         if session_id not in self.sessions:
-            return {"error": f"Session {session_id} không tồn tại"}
+            return {"error": f"Session {session_id} does not exist"}
 
         session = self.sessions[session_id]
         output_lines = []
@@ -211,7 +212,7 @@ class TerminalSessionManager:
         }
 
     def list_sessions(self) -> List[Dict]:
-        """Liệt kê tất cả sessions đang active"""
+        """List all active sessions"""
         return [
             {
                 "session_id": sid,
@@ -222,7 +223,7 @@ class TerminalSessionManager:
         ]
 
     def close_session(self, session_id: str) -> bool:
-        """Đóng terminal session và kill tất cả process con"""
+        """Close terminal session and kill all child processes"""
         if session_id not in self.sessions:
             return False
 
@@ -230,7 +231,7 @@ class TerminalSessionManager:
         session.is_running = False
 
         try:
-            # Gửi lệnh exit
+            # Send exit command
             session.process.stdin.write("exit\n")
             session.process.stdin.flush()
             session.process.stdin.close()
@@ -238,26 +239,26 @@ class TerminalSessionManager:
         except:
             pass
 
-        # Kill tất cả process trong process group
+        # Kill all processes in process group
         try:
             import psutil
 
-            # Lấy tất cả child processes
+            # Get all child processes
             try:
                 parent = psutil.Process(session.process.pid)
                 children = parent.children(recursive=True)
 
-                # Kill từng child process
+                # Kill each child process
                 for child in children:
                     try:
                         child.kill()
                     except:
                         pass
 
-                # Đợi các process kết thúc
+                # Wait for processes to terminate
                 gone, alive = psutil.wait_procs(children, timeout=3)
 
-                # Force kill nếu còn sống
+                # Force kill if still alive
                 for p in alive:
                     try:
                         p.kill()
@@ -274,7 +275,7 @@ class TerminalSessionManager:
                 session.process.kill()
 
         except Exception:
-            # Fallback: dùng taskkill
+            # Fallback: use taskkill
             try:
                 subprocess.run(
                     ["taskkill", "/F", "/T", "/PID", str(session.process.pid)],
@@ -288,7 +289,7 @@ class TerminalSessionManager:
         return True
 
     def close_all_sessions(self):
-        """Đóng tất cả các session"""
+        """Close all sessions"""
         for session_id in list(self.sessions.keys()):
             self.close_session(session_id)
 
@@ -297,119 +298,207 @@ class TerminalSessionManager:
 session_manager = TerminalSessionManager()
 
 
-@tool
-def create_terminal_session(
-    working_dir: str, session_name: Optional[str] = None
-) -> str:
+# ===================== Pydantic Input Schemas =====================
+
+class CreateSessionInput(BaseModel):
+    session_name: Optional[str] = Field(
+        default=None,
+        description="Optional name for the session. If not provided, an ID will be auto-generated."
+    )
+
+
+class ExecuteCommandInput(BaseModel):
+    session_id: str = Field(description="ID of the session to execute command in")
+    command: str = Field(description="Command to execute")
+    timeout: float = Field(default=5.0, description="Maximum wait time in seconds")
+    wait_for_output: bool = Field(
+        default=True,
+        description="Whether to wait for output (False for background processes)"
+    )
+
+
+class GetSessionOutputInput(BaseModel):
+    session_id: str = Field(description="ID of the session")
+    timeout: float = Field(default=1.0, description="Time to wait for output in seconds")
+
+
+class CloseSessionsInput(BaseModel):
+    session_ids: List[str] = Field(
+        default_factory=list,
+        description="List of session IDs to close. Empty list closes all sessions."
+    )
+
+
+# ===================== BashToolkit Class =====================
+
+class BashToolkit:
     """
-    Tạo terminal session mới với working directory.
-
-    Args:
-        working_dir: Thư mục làm việc cho terminal
-        session_name: Tên tùy chọn cho session
-
-    Returns:
-        Session ID để sử dụng cho các lệnh tiếp theo
+    Toolkit for managing terminal sessions with a fixed working directory.
+    
+    Similar to FileManagementToolkit, this toolkit allows:
+    - Creating and managing terminal sessions
+    - Executing commands in a predefined working directory
+    - Monitoring output from background processes
+    
+    Usage:
+        toolkit = BashToolkit(working_dir="/path/to/project")
+        tools = toolkit.get_tools()
     """
-    return session_manager.create_session(working_dir, session_name)
 
+    def __init__(self, working_dir: str):
+        """
+        Initialize BashToolkit with working directory.
+        
+        Args:
+            working_dir: Default working directory for all terminal sessions
+        """
+        self.working_dir = working_dir
+        self._session_manager = session_manager
 
-@tool
-def execute_terminal_command(
-    session_id: str,
-    command: str,
-    timeout: float = 5.0,
-    wait_for_output: bool = True,
-) -> Dict[str, any]:
-    """
-    Thực thi lệnh trong terminal session.
+    def _create_terminal_session(self, session_name: Optional[str] = None) -> str:
+        """
+        Create a new terminal session in the working directory.
+        
+        Args:
+            session_name: Optional name for the session
+            
+        Returns:
+            Session ID for subsequent commands
+        """
+        return self._session_manager.create_session(self.working_dir, session_name)
 
-    Args:
-        session_id: ID của session
-        command: Lệnh cần thực thi
-        timeout: Thời gian chờ tối đa (giây)
-        wait_for_output: Có chờ output không (False cho background process)
-
-    Returns:
-        Dict chứa output, stderr và status
-    """
-    return session_manager.execute_command(session_id, command, timeout, wait_for_output)
-
-
-@tool
-def get_session_output(session_id: str, timeout: float = 1.0) -> Dict[str, any]:
-    """
-    Lấy output từ background process.
-
-    Args:
-        session_id: ID của session
-        timeout: Thời gian chờ output (giây)
-
-    Returns:
-        Dict chứa output và stderr hiện tại
-    """
-    return session_manager.get_session_output(session_id, timeout)
-
-
-@tool
-def list_terminal_sessions() -> str:
-    """
-    Liệt kê tất cả các terminal session đang hoạt động.
-
-    Returns:
-        Danh sách các session với thông tin chi tiết
-    """
-    sessions = session_manager.list_sessions()
-    if not sessions:
-        return "Không có session nào đang hoạt động"
-
-    result = "Các session đang hoạt động:\n"
-    for s in sessions:
-        status = "✓ Running" if s["is_running"] else "✗ Stopped"
-        result += f"  • {s['session_id']} - {s['working_dir']} [{status}]\n"
-    return result
-
-
-@tool
-def close_terminal_sessions(session_ids: List[str] = []) -> str:
-    """
-    Đóng một hoặc nhiều terminal session. Nếu list rỗng thì đóng tất cả.
-
-    Args:
-        session_ids: Danh sách ID của các session cần đóng. [] để đóng tất cả session.
-
-    Returns:
-        Thông báo kết quả
-
-    Examples:
-        - close_terminal_sessions(["term_abc123"]) -> Đóng 1 session cụ thể
-        - close_terminal_sessions(["term_abc123", "term_def456"]) -> Đóng nhiều session
-        - close_terminal_sessions([]) -> Đóng tất cả session
-    """
-    # Nếu list rỗng -> đóng tất cả
-    if not session_ids:
-        count = len(session_manager.sessions)
-        session_manager.close_all_sessions()
-        return f"Đã đóng tất cả {count} session(s)"
-
-    # Đóng từng session trong list
-    closed = []
-    not_found = []
-
-    for session_id in session_ids:
-        success = session_manager.close_session(session_id)
-        if success:
-            closed.append(session_id)
-        else:
-            not_found.append(session_id)
-
-    # Tạo thông báo kết quả
-    result = []
-    if closed:
-        result.append(f"Đã đóng {len(closed)} session(s): {', '.join(closed)}")
-    if not_found:
-        result.append(
-            f"Không tìm thấy {len(not_found)} session(s): {', '.join(not_found)}"
+    def _execute_terminal_command(
+        self,
+        session_id: str,
+        command: str,
+        timeout: float = 5.0,
+        wait_for_output: bool = True,
+    ) -> Dict[str, Any]:
+        """
+        Execute command in terminal session.
+        
+        Args:
+            session_id: ID of the session
+            command: Command to execute
+            timeout: Maximum wait time in seconds
+            wait_for_output: Whether to wait for output (False for background processes)
+            
+        Returns:
+            Dict containing output, stderr and status
+        """
+        return self._session_manager.execute_command(
+            session_id, command, timeout, wait_for_output
         )
 
-    return "\n".join(result) if result else "Không có session nào được đóng"
+    def _get_session_output(
+        self, session_id: str, timeout: float = 1.0
+    ) -> Dict[str, Any]:
+        """
+        Get output from background process.
+        
+        Args:
+            session_id: ID of the session
+            timeout: Time to wait for output in seconds
+            
+        Returns:
+            Dict containing current output and stderr
+        """
+        return self._session_manager.get_session_output(session_id, timeout)
+
+    def _list_terminal_sessions(self) -> str:
+        """
+        List all active terminal sessions.
+        
+        Returns:
+            List of sessions with detailed information
+        """
+        sessions = self._session_manager.list_sessions()
+        if not sessions:
+            return "No active sessions"
+
+        result = f"Working directory: {self.working_dir}\n"
+        result += "Active sessions:\n"
+        for s in sessions:
+            status = "✓ Running" if s["is_running"] else "✗ Stopped"
+            result += f"  • {s['session_id']} - {s['working_dir']} [{status}]\n"
+        return result
+
+    def _close_terminal_sessions(self, session_ids: List[str] = None) -> str:
+        """
+        Close one or more terminal sessions.
+        
+        Args:
+            session_ids: List of session IDs to close. None/[] closes all sessions.
+            
+        Returns:
+            Result message
+        """
+        session_ids = session_ids or []
+
+        # If empty list -> close all
+        if not session_ids:
+            count = len(self._session_manager.sessions)
+            self._session_manager.close_all_sessions()
+            return f"Closed all {count} session(s)"
+
+        # Close each session in list
+        closed = []
+        not_found = []
+
+        for session_id in session_ids:
+            success = self._session_manager.close_session(session_id)
+            if success:
+                closed.append(session_id)
+            else:
+                not_found.append(session_id)
+
+        # Build result message
+        result = []
+        if closed:
+            result.append(f"Closed {len(closed)} session(s): {', '.join(closed)}")
+        if not_found:
+            result.append(
+                f"Not found {len(not_found)} session(s): {', '.join(not_found)}"
+            )
+
+        return "\n".join(result) if result else "No sessions were closed"
+
+    def get_tools(self) -> List[StructuredTool]:
+        """
+        Return list of tools for use with LangChain.
+        
+        Returns:
+            List of StructuredTool
+        """
+        return [
+            StructuredTool.from_function(
+                func=self._create_terminal_session,
+                name="create_terminal_session",
+                description=f"Create a new terminal session in directory: {self.working_dir}",
+                args_schema=CreateSessionInput,
+            ),
+            StructuredTool.from_function(
+                func=self._execute_terminal_command,
+                name="execute_terminal_command",
+                description="Execute command in terminal session. Returns output, stderr and status.",
+                args_schema=ExecuteCommandInput,
+            ),
+            StructuredTool.from_function(
+                func=self._get_session_output,
+                name="get_session_output",
+                description="Get output from background process running in session.",
+                args_schema=GetSessionOutputInput,
+            ),
+            StructuredTool.from_function(
+                func=self._list_terminal_sessions,
+                name="list_terminal_sessions",
+                description=f"List all active terminal sessions (working_dir: {self.working_dir}).",
+                args_schema=None,  # No input
+            ),
+            StructuredTool.from_function(
+                func=self._close_terminal_sessions,
+                name="close_terminal_sessions",
+                description="Close one or more terminal sessions. Pass empty list to close all.",
+                args_schema=CloseSessionsInput,
+            ),
+        ]
