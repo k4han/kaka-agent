@@ -86,7 +86,7 @@ class FileToolkit:
     
     Provides tools for:
     - Reading and writing files
-    - Patching files (replacing specific lines)
+    - Editing files
     - Listing directory contents
     - Getting directory tree structure
     - Searching files with grep

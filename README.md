@@ -1,11 +1,19 @@
-c# Agent - LangGraph AI Agent
+# Kaka-Agent - LangGraph AI Agent
 
-🤖 AI Agent được xây dựng trên LangGraph với khả năng thực thi file và terminal.
+🤖 AI Agent được xây dựng trên LangGraph với khả năng thực thi file, terminal, web search và skill system.
+
+## ✨ Tính năng
+
+- 📁 **File Management** - Đọc, ghi, sửa, xóa file và thư mục
+- 💻 **Terminal/Bash** - Thực thi lệnh shell với session management
+- 🌐 **Web Tools** - Fetch nội dung web và tìm kiếm với DuckDuckGo
+- 🧩 **Skill System** - Tải và sử dụng các skill tùy chỉnh từ `~/.kaka-agent/skill/`
+- 🔌 **Multi-Provider** - Hỗ trợ nhiều LLM providers (ZAI, OpenRouter, Google, MegaLLM)
 
 ## Cài đặt
 
 ```bash
-# Từ thư mục src/
+# Cài đặt package
 pip install -e .
 
 # Hoặc với development dependencies
@@ -124,15 +132,59 @@ RECURSION_LIMIT=100
 | `megallm` | qwen3-next-80b |
 | `google` | gemini-2.5-flash, gemini-2.5-pro |
 
+## Tools
+
+### FileToolkit
+- `read_file` - Đọc nội dung file
+- `write_file` - Ghi file mới
+- `edit_file` - Chỉnh sửa file (tìm và thay thế)
+- `list_dir` - Liệt kê thư mục
+- `create_directory` - Tạo thư mục
+- `move_file` - Di chuyển/đổi tên file
+- `delete_file` - Xóa file
+- `search_files` - Tìm kiếm file theo pattern
+
+### BashToolkit
+- `bash` - Thực thi lệnh bash
+- `bash_background` - Chạy lệnh nền
+- `kill_process` - Dừng tiến trình
+
+### WebToolkit
+- `webfetch` - Fetch nội dung từ URL, chuyển HTML sang Markdown
+- `websearch` - Tìm kiếm web với DuckDuckGo
+
+### Skill System
+- `load_skill` - Tải skill từ `~/.kaka-agent/skill/<skill_name>/SKILL.md`
+
+## Skill System
+
+Skill là các tập hợp prompt và hướng dẫn được lưu tại `~/.kaka-agent/skill/`. Mỗi skill là một thư mục chứa file `SKILL.md`.
+
+```
+~/.kaka-agent/skill/
+├── vercel-deploy/
+│   └── SKILL.md
+├── typescript-expert/
+│   └── SKILL.md
+└── ...
+```
+
+Sử dụng trong agent:
+```
+Agent: Bạn muốn load skill nào?
+User: Load skill vercel-deploy
+Agent: [Gọi tool load_skill("vercel-deploy")]
+```
+
 ## Cấu trúc Project
 
 ```
-src/agent/
+agent/
 ├── __init__.py              # Package exports
 ├── __main__.py              # python -m agent
 ├── config.py                # Settings management
 │
-├── core/                    # Core logic (độc lập UI)
+├── core/                    # Core logic
 │   ├── graph.py             # LangGraph workflow
 │   ├── state/               # State definitions
 │   │   └── agent_state.py
@@ -151,14 +203,19 @@ src/agent/
 │
 ├── tools/                   # Agent tools
 │   ├── bash.py              # Terminal tools
-│   └── file.py              # File operations
+│   ├── file.py              # File operations
+│   ├── web.py               # Web fetch & search
+│   └── skill.py             # Skill loader
+│
+├── mcp/                     # MCP (Model Context Protocol) support
 │
 ├── memory/                  # Memory/persistence
 │   ├── base.py
 │   └── in_memory.py
 │
-├── instructions/            # System prompts
-│   └── prompts.py
+├── instructions/            # System prompts & skill loader
+│   ├── prompts.py
+│   └── skill_loader.py
 │
 └── utils/                   # Utilities
     ├── logging.py
@@ -168,36 +225,57 @@ src/agent/
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                    Interfaces Layer                     │
-│  ┌─────────┐  ┌──────────┐  ┌─────────┐                 │
-│  │   CLI   │  │ Chatbot  │  │   API   │                 │
-│  └────┬────┘  └────┬─────┘  └────┬────┘                 │
-│       │            │             │                      │
-│       └────────────┼─────────────┘                      │
-│                    ▼                                    │
-│            ┌──────────────┐                             │
-│            │ BaseInterface│                             │
-│            └──────┬───────┘                             │
-└───────────────────┼─────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│                    Interfaces Layer                         │
+│  ┌─────────┐  ┌──────────┐  ┌─────────┐                     │
+│  │   CLI   │  │ Chatbot  │  │   API   │                     │
+│  └────┬────┘  └────┬─────┘  └────┬────┘                     │
+│       │            │             │                          │
+│       └────────────┼─────────────┘                          │
+│                    ▼                                        │
+│            ┌──────────────┐                                 │
+│            │ BaseInterface│                                 │
+│            └──────┬───────┘                                 │
+└───────────────────┼─────────────────────────────────────────┘
                     ▼
-┌─────────────────────────────────────────────────────────┐
-│                     Core Layer                          │
-│  ┌─────────────────────────────────────────────────┐    │
-│  │                  Graph (LangGraph)              │    │
-│  │  ┌──────────┐              ┌───────────┐        │    │
-│  │  │ LLM Node │◄────────────►│ Tool Node │        │    │
-│  │  └──────────┘              └───────────┘        │    │
-│  └─────────────────────────────────────────────────┘    │
-└─────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│                     Core Layer                              │
+│  ┌─────────────────────────────────────────────────────┐    │
+│  │                  Graph (LangGraph)                  │    │
+│  │  ┌──────────┐              ┌───────────┐            │    │
+│  │  │ LLM Node │◄────────────►│ Tool Node │            │    │
+│  │  └──────────┘              └───────────┘            │    │
+│  └─────────────────────────────────────────────────────┘    │
+└─────────────────────────────────────────────────────────────┘
                     ▼
-┌─────────────────────────────────────────────────────────┐
-│                  Support Layers                         │
-│  ┌───────────┐  ┌───────┐  ┌────────┐  ┌────────────┐   │
-│  │ Providers │  │ Tools │  │ Memory │  │Instructions│   │
-│  └───────────┘  └───────┘  └────────┘  └────────────┘   │
-└─────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│                  Support Layers                             │
+│  ┌───────────┐  ┌───────┐  ┌────────┐  ┌────────────┐       │
+│  │ Providers │  │ Tools │  │ Memory │  │Instructions│       │
+│  └───────────┘  └───────┘  └────────┘  └────────────┘       │
+│                                                             │
+│  ┌─────────────────────────────────────────────────────┐    │
+│  │                    Tool Types                       │    │
+│  │  ┌──────┐  ┌──────┐  ┌─────┐  ┌───────┐             │    │
+│  │  │ File │  │ Bash │  │ Web │  │ Skill │             │    │
+│  │  └──────┘  └──────┘  └─────┘  └───────┘             │    │
+│  └─────────────────────────────────────────────────────┘    │
+└─────────────────────────────────────────────────────────────┘
 ```
+
+## Dependencies
+
+- `langchain-core` >= 0.3.0
+- `langgraph` >= 0.2.0
+- `langchain-openai` >= 0.2.0
+- `langchain-google-genai` >= 2.0.0
+- `langchain-community` >= 0.3.0
+- `langchain-litellm` >= 0.3.5
+- `requests` >= 2.31.0
+- `beautifulsoup4` >= 4.12.0
+- `markdownify` >= 1.2.2
+- `python-dotenv` >= 1.0.0
+- `pydantic-settings` >= 2.0.0
 
 ## License
 
