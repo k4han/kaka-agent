@@ -22,7 +22,7 @@ def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
     providers_config = {
         "zai": {
             "class": ChatOpenAI,
-            "default_model": "glm-4.5-flash",
+            "default_model": "glm-4.7-flash",
             "api_key": settings.zai_api_key,
             "base_url": "https://api.z.ai/api/paas/v4/",
         },

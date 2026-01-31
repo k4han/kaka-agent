@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     mistral_api_key: Optional[str] = None
 
     # Default settings
-    default_model: str = "glm-4.5-flash"
+    default_model: str = "glm-4.7-flash"
     default_provider: str = "zai"
     recursion_limit: int = 100
 

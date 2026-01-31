@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kaka-Agent Dashboard</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="dashboard">
+        <!-- Header -->
+        <header class="header">
+            <div class="logo">
+                <span class="logo-icon">🤖</span>
+                <h1>Kaka-Agent</h1>
+            </div>
+            <div class="status-indicator" id="serverStatus">
+                <span class="status-dot"></span>
+                <span>Connecting...</span>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Bot Cards Section -->
+            <section class="section">
+                <h2>🔌 Messenger Bots</h2>
+                <div class="bots-grid" id="botsGrid">
+                    <!-- Telegram Bot Card -->
+                    <div class="bot-card" data-bot="telegram">
+                        <div class="bot-header">
+                            <span class="bot-icon">📱</span>
+                            <h3>Telegram</h3>
+                            <span class="bot-status stopped">Stopped</span>
+                        </div>
+                        <div class="bot-stats">
+                            <div class="stat">
+                                <span class="stat-label">Messages</span>
+                                <span class="stat-value" id="telegram-messages">0</span>
+                            </div>
+                            <div class="stat">
+                                <span class="stat-label">Uptime</span>
+                                <span class="stat-value" id="telegram-uptime">-</span>
+                            </div>
+                        </div>
+                        <div class="bot-actions">
+                            <button class="btn btn-start" onclick="startBot('telegram')">Start</button>
+                            <button class="btn btn-stop" onclick="stopBot('telegram')">Stop</button>
+                        </div>
+                    </div>
+
+                    <!-- Discord Bot Card -->
+                    <div class="bot-card" data-bot="discord">
+                        <div class="bot-header">
+                            <span class="bot-icon">💬</span>
+                            <h3>Discord</h3>
+                            <span class="bot-status stopped">Stopped</span>
+                        </div>
+                        <div class="bot-stats">
+                            <div class="stat">
+                                <span class="stat-label">Messages</span>
+                                <span class="stat-value" id="discord-messages">0</span>
+                            </div>
+                            <div class="stat">
+                                <span class="stat-label">Uptime</span>
+                                <span class="stat-value" id="discord-uptime">-</span>
+                            </div>
+                        </div>
+                        <div class="bot-actions">
+                            <button class="btn btn-start" onclick="startBot('discord')">Start</button>
+                            <button class="btn btn-stop" onclick="stopBot('discord')">Stop</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Configuration Section -->
+            <section class="section">
+                <h2>⚙️ Configuration</h2>
+                <div class="config-panel">
+                    <div class="config-group">
+                        <h4>Telegram Bot</h4>
+                        <div class="form-group">
+                            <label for="telegramToken">Bot Token</label>
+                            <input type="password" id="telegramToken" placeholder="Enter Telegram bot token">
+                            <button class="btn btn-small" onclick="saveConfig('bots.telegram.token', document.getElementById('telegramToken').value)">Save</button>
+                        </div>
+                    </div>
+                    
+                    <div class="config-group">
+                        <h4>Discord Bot</h4>
+                        <div class="form-group">
+                            <label for="discordToken">Bot Token</label>
+                            <input type="password" id="discordToken" placeholder="Enter Discord bot token">
+                            <button class="btn btn-small" onclick="saveConfig('bots.discord.token', document.getElementById('discordToken').value)">Save</button>
+                        </div>
+                    </div>
+
+                    <div class="config-group">
+                        <h4>Agent Settings</h4>
+                        <div class="form-group">
+                            <label for="defaultProvider">Default Provider</label>
+                            <select id="defaultProvider">
+                                <option value="zai">ZAI</option>
+                                <option value="openrouter">OpenRouter</option>
+                                <option value="google">Google</option>
+                                <option value="megallm">MegaLLM</option>
+                                <option value="misral">Misral</option>
+                                <option value="copilot">Copilot</option>
+                            </select>
+                            <button class="btn btn-small" onclick="saveConfig('agent.default_provider', document.getElementById('defaultProvider').value)">Save</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Logs Section -->
+            <section class="section">
+                <h2>📋 Logs</h2>
+                <div class="logs-panel">
+                    <div class="logs-content" id="logsContent">
+                        <p class="log-entry info">Dashboard started...</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>Kaka-Agent Dashboard v0.1.0</p>
+        </footer>
+    </div>
+
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

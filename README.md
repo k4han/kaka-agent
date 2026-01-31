@@ -9,6 +9,9 @@
 - 🌐 **Web Tools** - Fetch nội dung web và tìm kiếm với DuckDuckGo
 - 🧩 **Skill System** - Tải và sử dụng các skill tùy chỉnh từ `~/.kaka-agent/skill/`
 - 🔌 **Multi-Provider** - Hỗ trợ nhiều LLM providers (ZAI, OpenRouter, Google, MegaLLM)
+- 🖥️ **Web Dashboard** - Quản lý bots và config qua giao diện web
+- 📱 **Messenger Bots** - Tích hợp Telegram và Discord
+
 
 ## Cài đặt
 
@@ -79,7 +82,34 @@ run_server(host="0.0.0.0", port=8000)
 - `GET /sessions` - Liệt kê sessions
 - `DELETE /sessions/{thread_id}` - Xóa session
 
-### 4. Python API (Core)
+### 5. Web Dashboard
+
+```bash
+# Khởi chạy dashboard tại http://localhost:8000
+uv run python -m agent.interfaces.dashboard.app
+```
+
+Dashboard cung cấp:
+- **Bot Cards** - Xem trạng thái và điều khiển Telegram/Discord bots
+- **Config Panel** - Cấu hình bot tokens và provider settings
+- **API** - RESTful API để quản lý bots
+
+### 6. Telegram Bot
+
+```python
+from agent.interfaces.messenger import TelegramBot
+
+# Tạo bot
+bot = TelegramBot(token="YOUR_BOT_TOKEN")
+
+# Khởi chạy (blocking)
+import asyncio
+asyncio.run(bot.start())
+```
+
+Hoặc config qua Dashboard và nhấn Start.
+
+### 7. Python API (Core)
 
 ```python
 from agent import create_agent
