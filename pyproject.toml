@@ -45,7 +45,7 @@ dev = [
 ]
 
 [project.scripts]
-agent = "agent.interfaces.cli:main"
+agent = "agent.interfaces.dashboard:run_dashboard"
 
 [tool.hatch.build.targets.wheel]
 packages = ["agent"]
