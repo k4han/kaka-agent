@@ -19,8 +19,22 @@ def create_tool_node(tools_by_name: dict):
         """Performs the tool call"""
         result = []
         for tool_call in state["messages"][-1].tool_calls:
-            tool = tools_by_name[tool_call["name"]]
-            observation = tool.invoke(tool_call["args"])
+            tool_name = tool_call["name"]
+            tool = tools_by_name.get(tool_name)
+
+            if tool is None:
+                available = ", ".join(sorted(tools_by_name.keys()))
+                observation = (
+                    f"Error: Tool '{tool_name}' does not exist. "
+                    f"Available tools: [{available}]. "
+                    f"Please use one of the available tools or handle the task differently."
+                )
+            else:
+                try:
+                    observation = tool.invoke(tool_call["args"])
+                except Exception as e:
+                    observation = f"Error executing tool '{tool_name}': {e}"
+
             result.append(
                 ToolMessage(content=observation, tool_call_id=tool_call["id"])
             )

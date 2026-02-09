@@ -1,11 +1,316 @@
-from typing import List
+import logging
+import random
+import re
+import time
+from typing import List, Optional
 from urllib.parse import urlparse
 
 import requests
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 from langchain_core.tools import StructuredTool
 from markdownify import markdownify as md
 from pydantic import BaseModel, Field
+
+# Thử import curl_cffi (bypass TLS fingerprint - giải quyết phần lớn 403)
+try:
+    from curl_cffi import requests as cffi_requests
+    HAS_CURL_CFFI = True
+except ImportError:
+    HAS_CURL_CFFI = False
+
+logger = logging.getLogger(__name__)
+
+# ===================== Browser Profiles =====================
+
+_BROWSER_PROFILES = [
+    {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Sec-Ch-Ua": '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+        "Sec-Ch-Ua-Mobile": "?0",
+        "Sec-Ch-Ua-Platform": '"Windows"',
+    },
+    {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Sec-Ch-Ua": '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+        "Sec-Ch-Ua-Mobile": "?0",
+        "Sec-Ch-Ua-Platform": '"macOS"',
+    },
+    {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
+    },
+    {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15",
+    },
+]
+
+
+def _build_headers(profile: dict, referer: Optional[str] = None) -> dict:
+    """Tạo headers đầy đủ giả lập browser thật."""
+    headers = {
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9,vi;q=0.8",
+        "Accept-Encoding": "gzip, deflate, br",
+        "Connection": "keep-alive",
+        "Upgrade-Insecure-Requests": "1",
+        "Sec-Fetch-Dest": "document",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Site": "none" if not referer else "cross-site",
+        "Sec-Fetch-User": "?1",
+        "Cache-Control": "max-age=0",
+        "DNT": "1",
+    }
+    headers.update(profile)
+    if referer:
+        headers["Referer"] = referer
+    return headers
+
+
+# ===================== Content Cleaning Helpers =====================
+
+# Regex patterns cho các element rác (match class/id)
+_JUNK_ATTR_RE = re.compile(
+    r"cookie|consent|popup|modal|banner|advertis|ad-slot|ad-container|adsbygoogle|"
+    r"sidebar|breadcrumb|social|share|newsletter|signup|sign-up|subscribe|"
+    r"related[-_]?posts|recommended|comment|disqus|pagination|pager|"
+    r"sticky[-_]?bar|notification|alert|promo|overlay|widget|toolbar|navigation",
+    re.IGNORECASE,
+)
+
+_JUNK_TAGS = {
+    "script", "style", "nav", "footer", "header", "aside", "noscript",
+    "iframe", "svg", "button", "select", "input", "textarea",
+}
+
+_NAV_URL_RE = re.compile(
+    r"/tag/|/tags/|/category/|/categories/|/page/\d|/author/|"
+    r"\?page=|#comment|/login|/signup|/register|/cart|/checkout",
+    re.IGNORECASE,
+)
+
+
+def _clean_html_deep(soup: BeautifulSoup) -> None:
+    """Loại bỏ sâu các element rác: tag-level + class/id pattern."""
+    # 1. Strip junk tags
+    for el in soup.find_all(list(_JUNK_TAGS)):
+        el.decompose()
+
+    # 2. Strip elements by class/id pattern
+    for el in soup.find_all(True):
+        # Skip elements already decomposed (detached by parent decompose)
+        if not hasattr(el, "attrs") or el.attrs is None:
+            continue
+        classes = " ".join(el.get("class", []))
+        el_id = el.get("id", "")
+        attr_text = f"{classes} {el_id}"
+        if attr_text.strip() and _JUNK_ATTR_RE.search(attr_text):
+            el.decompose()
+
+    # 3. Remove hidden elements
+    for el in soup.find_all(
+        style=re.compile(r"display:\s*none|visibility:\s*hidden", re.IGNORECASE)
+    ):
+        el.decompose()
+
+    # 4. Remove elements with role="navigation" or role="complementary"
+    for el in soup.find_all(attrs={"role": re.compile(r"^(navigation|complementary|banner|search)$", re.IGNORECASE)}):
+        el.decompose()
+
+
+def _process_links(soup: BeautifulSoup, page_domain: str) -> None:
+    """Giữ external links (tài liệu tham khảo), unwrap internal/navigation links."""
+    for a_tag in list(soup.find_all("a", href=True)):
+        href = a_tag["href"]
+
+        # Anchor links, javascript, empty → unwrap
+        if not href or href.startswith(("#", "javascript:")):
+            a_tag.unwrap()
+            continue
+
+        parsed = urlparse(href)
+        link_domain = parsed.netloc.lower().replace("www.", "")
+
+        is_internal = not parsed.netloc or link_domain == page_domain
+        is_nav = bool(_NAV_URL_RE.search(href))
+
+        if is_internal or is_nav:
+            a_tag.unwrap()
+
+
+_MAX_TABLE_ROWS = 15
+
+
+def _process_tables(soup: BeautifulSoup) -> None:
+    """
+    Chuyển bảng HTML thành text compact tối ưu cho AI.
+
+    Strategies theo loại bảng:
+    - 2 cột (key-value): ``- Key: Value`` (phổ biến nhất: infobox, spec table)
+    - Nhiều cột có header: ``- H1: V1; H2: V2`` (dùng ``;`` tránh nhầm markdown ``|``)
+    - Nhiều cột không header: ``- V1; V2; V3``
+    - Bảng lớn (>15 rows): truncate + thông báo
+    """
+    for table in soup.find_all("table"):
+        rows = table.find_all("tr")
+        if not rows:
+            table.decompose()
+            continue
+
+        # Extract headers từ <th> ở row đầu tiên
+        headers: list[str] = []
+        first_row = rows[0]
+        th_cells = first_row.find_all("th")
+        if th_cells:
+            headers = [th.get_text(strip=True) for th in th_cells]
+            data_rows = rows[1:]
+        else:
+            # Kiểm tra xem row đầu có chứa <th> lẫn <td> không (bảng key-value)
+            data_rows = rows
+
+        # Detect bảng 2 cột (key-value pattern)
+        is_key_value = _is_key_value_table(data_rows)
+
+        lines: list[str] = []
+        truncated = False
+        for row in data_rows:
+            cells = [td.get_text(strip=True) for td in row.find_all(["td", "th"])]
+            # Bỏ row rỗng
+            if not any(cells):
+                continue
+
+            if is_key_value and len(cells) == 2:
+                # Key-value: "- Key: Value"
+                key, val = cells[0].rstrip(":"), cells[1]
+                if key and val:
+                    lines.append(f"- {key}: {val}")
+                elif key:
+                    lines.append(f"- {key}")
+            elif headers and len(cells) == len(headers):
+                # Nhiều cột có header: "- H1: V1; H2: V2"
+                parts = [f"{h}: {c}" for h, c in zip(headers, cells) if c]
+                if parts:
+                    lines.append(f"- {'; '.join(parts)}")
+            else:
+                # Không header: "- V1; V2; V3"
+                non_empty = [c for c in cells if c]
+                if non_empty:
+                    lines.append(f"- {'; '.join(non_empty)}")
+
+            # Truncate bảng quá lớn
+            if len(lines) >= _MAX_TABLE_ROWS:
+                remaining = sum(
+                    1 for r in data_rows[data_rows.index(row) + 1:]
+                    if any(td.get_text(strip=True) for td in r.find_all(["td", "th"]))
+                )
+                if remaining > 0:
+                    lines.append(f"  [{remaining} more rows]")
+                    truncated = True
+                break
+
+        if lines:
+            replacement = NavigableString("\n".join(lines))
+            table.replace_with(replacement)
+        else:
+            table.decompose()
+
+
+def _is_key_value_table(rows) -> bool:
+    """Detect xem bảng có phải dạng 2 cột key-value không."""
+    if not rows:
+        return False
+    two_col_count = 0
+    total = 0
+    for row in rows[:10]:  # Chỉ check 10 rows đầu
+        cells = row.find_all(["td", "th"])
+        if not cells:
+            continue
+        total += 1
+        if len(cells) == 2:
+            two_col_count += 1
+    # Nếu >=70% rows có 2 cột → key-value table
+    return total > 0 and (two_col_count / total) >= 0.7
+
+
+def _clean_markdown(text: str, title: str = "") -> str:
+    """Post-process markdown output: loại bỏ noise, tối ưu cho AI đọc."""
+    lines = text.split("\n")
+    cleaned: list[str] = []
+    prev_empty = False
+    title_lower = title.lower().strip() if title else ""
+
+    for line in lines:
+        stripped = line.strip()
+
+        # Bỏ decorative HR
+        if stripped in ("---", "***", "===", "- - -", "* * *"):
+            continue
+
+        # Bỏ pilcrow / anchor ký tự (¶, §)
+        line = line.replace("¶", "").replace("§", "")
+
+        # Xử lý hình ảnh markdown: giữ alt text nếu >=4 từ có ý nghĩa, bỏ nếu không
+        if re.search(r"!\[[^\]]*\]\([^)]+\)", stripped):
+            def _replace_img(m: re.Match) -> str:
+                alt = m.group(1).strip()
+                skip_alts = {"image", "photo", "picture", "img", "logo", "icon", ""}
+                if alt.lower() in skip_alts or len(alt.split()) < 4:
+                    return ""
+                return alt
+            line = re.sub(r"!\[([^\]]*)\]\([^)]+\)", _replace_img, line)
+            if not line.strip():
+                continue
+
+        # Bỏ heading trùng title trang (thường là h1 lặp lại)
+        if title_lower and stripped.startswith("#"):
+            heading_text = stripped.lstrip("#").strip().lower()
+            if heading_text == title_lower:
+                continue
+
+        # Bỏ dòng quá ngắn đứng đơn lẻ (breadcrumb, "Home", "Menu"...)
+        if (
+            0 < len(stripped) < 5
+            and not stripped.startswith(("#", "-", "*", ">", "|"))
+            and not stripped[0].isdigit()
+        ):
+            continue
+
+        # Collapse blank lines liên tiếp
+        is_empty = not stripped
+        if is_empty and prev_empty:
+            continue
+
+        cleaned.append(line.rstrip())
+        prev_empty = is_empty
+
+    return "\n".join(cleaned).strip()
+
+
+def _smart_truncate(text: str, max_length: int) -> str:
+    """Truncate thông minh: cắt tại ranh giới paragraph hoặc câu, không cắt ngang."""
+    if len(text) <= max_length:
+        return text
+
+    remaining = len(text) - max_length
+    cut_point = -1
+
+    # Ưu tiên cắt tại paragraph break (\n\n)
+    pos = text.rfind("\n\n", 0, max_length)
+    if pos > max_length * 0.5:
+        cut_point = pos
+
+    # Fallback: cắt tại ranh giới câu
+    if cut_point < 0:
+        for sep in (". ", ".\n", "? ", "!\n", "; "):
+            pos = text.rfind(sep, 0, max_length)
+            if pos > max_length * 0.5:
+                cut_point = pos + len(sep)
+                break
+
+    # Fallback cuối: cắt tại max_length
+    if cut_point < 0:
+        cut_point = max_length
+
+    return text[:cut_point].rstrip() + f"\n\n[Truncated - {remaining:,} more characters]"
+
 
 # ===================== Pydantic Input Schemas =====================
 
@@ -29,22 +334,126 @@ class WebToolkit:
     - Fetching content from URLs (converts HTML to Markdown)
     - Searching the web using DuckDuckGo
 
+    Anti-bot bypass strategies (thứ tự ưu tiên):
+    1. curl_cffi với TLS fingerprint giả lập Chrome (nếu có)
+    2. requests.Session với full browser headers + cookies
+    3. Retry với Referer từ Google (giả lập click từ kết quả tìm kiếm)
+    4. Retry với browser profile khác
+
     Usage:
         toolkit = WebToolkit()
         tools = toolkit.get_tools()
     """
 
-    def __init__(self, timeout: int = 30):
+    def __init__(self, timeout: int = 30, max_retries: int = 3):
         """
         Initialize WebToolkit.
 
         Args:
             timeout: Request timeout in seconds
+            max_retries: Số lần retry tối đa khi bị 403
         """
         self.timeout = timeout
-        self.headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-        }
+        self.max_retries = max_retries
+        self._session: Optional[requests.Session] = None
+
+    @property
+    def session(self) -> requests.Session:
+        """Lazy-init session để giữ cookies giữa các request."""
+        if self._session is None:
+            self._session = requests.Session()
+        return self._session
+
+    def _fetch_with_curl_cffi(self, url: str, headers: dict) -> Optional[requests.Response]:
+        """Fetch bằng curl_cffi - bypass TLS fingerprint."""
+        if not HAS_CURL_CFFI:
+            return None
+        try:
+            # impersonate Chrome để có TLS fingerprint giống browser thật
+            resp = cffi_requests.get(
+                url,
+                headers=headers,
+                timeout=self.timeout,
+                allow_redirects=True,
+                impersonate="chrome131",
+            )
+            if resp.status_code == 200:
+                return resp
+            logger.debug("curl_cffi got status %d for %s", resp.status_code, url)
+            return None
+        except Exception as e:
+            logger.debug("curl_cffi failed for %s: %s", url, e)
+            return None
+
+    def _fetch_with_requests(self, url: str, headers: dict) -> requests.Response:
+        """Fetch bằng requests.Session (giữ cookies)."""
+        return self.session.get(
+            url,
+            headers=headers,
+            timeout=self.timeout,
+            allow_redirects=True,
+        )
+
+    def _fetch_with_retries(self, url: str) -> requests.Response:
+        """
+        Thử fetch URL với nhiều strategy để bypass 403.
+
+        Strategies theo thứ tự:
+        1. curl_cffi (TLS fingerprint bypass) - nếu có
+        2. requests với profile ngẫu nhiên
+        3. requests với Referer từ Google
+        4. requests với profile khác
+        """
+        profiles = random.sample(_BROWSER_PROFILES, len(_BROWSER_PROFILES))
+
+        # Strategy 1: curl_cffi (bypass TLS fingerprint - hiệu quả nhất)
+        if HAS_CURL_CFFI:
+            headers = _build_headers(profiles[0])
+            resp = self._fetch_with_curl_cffi(url, headers)
+            if resp is not None:
+                return resp
+            logger.info("curl_cffi failed, falling back to requests for %s", url)
+
+        last_error = None
+        for attempt in range(self.max_retries):
+            profile = profiles[attempt % len(profiles)]
+
+            # Thêm Referer từ Google từ lần thử thứ 2
+            referer = None
+            if attempt >= 1:
+                referer = f"https://www.google.com/search?q={urlparse(url).netloc}"
+
+            headers = _build_headers(profile, referer=referer)
+
+            try:
+                resp = self._fetch_with_requests(url, headers)
+                if resp.status_code == 200:
+                    return resp
+                if resp.status_code == 403:
+                    last_error = resp
+                    logger.debug(
+                        "Attempt %d/%d got 403 for %s, retrying...",
+                        attempt + 1, self.max_retries, url,
+                    )
+                    # Delay ngắn giữa các lần retry
+                    time.sleep(0.5 * (attempt + 1))
+                    continue
+                # Các status code khác: trả về luôn
+                resp.raise_for_status()
+                return resp
+            except requests.exceptions.HTTPError:
+                raise
+            except requests.exceptions.RequestException as e:
+                last_error = e
+                if attempt < self.max_retries - 1:
+                    time.sleep(0.5 * (attempt + 1))
+                    continue
+                raise
+
+        # Hết retry mà vẫn 403
+        if isinstance(last_error, requests.Response):
+            last_error.raise_for_status()
+        raise requests.exceptions.HTTPError(f"Failed after {self.max_retries} retries")
 
     def _webfetch(
         self,
@@ -52,14 +461,17 @@ class WebToolkit:
         max_length: int = 10000,
     ) -> str:
         """
-        Fetch content from a URL and convert HTML to Markdown.
+        Fetch content from a URL and convert to clean text optimized for AI reading.
+
+        Pipeline: fetch → deep clean HTML → process links → process tables
+        → markdownify → clean markdown → smart truncate.
 
         Args:
             url: URL to fetch content from
             max_length: Maximum content length to return
 
         Returns:
-            Markdown content or error message
+            Clean text content or error message
         """
         try:
             # Validate URL
@@ -69,94 +481,81 @@ class WebToolkit:
             elif parsed.scheme not in ["http", "https"]:
                 return f"Error: Invalid URL scheme '{parsed.scheme}'. Only http/https allowed."
 
-            # Fetch the page
-            response = requests.get(
-                url,
-                headers=self.headers,
-                timeout=self.timeout,
-                allow_redirects=True,
-            )
-            response.raise_for_status()
+            page_domain = urlparse(url).netloc.lower().replace("www.", "")
+
+            # Fetch với retry + anti-bot bypass
+            response = self._fetch_with_retries(url)
 
             # Check content type
             content_type = response.headers.get("Content-Type", "")
 
             # Handle plain text
             if "text/plain" in content_type:
-                content = response.text
-                if len(content) > max_length:
-                    content = content[:max_length] + f"\n\n... (truncated, {len(content) - max_length:,} more characters)"
-                return f"📄 {url}\n\n{'─' * 50}\n\n{content}"
+                content = response.text.strip()
+                content = _smart_truncate(content, max_length)
+                return f"Source: {url}\n\n{content}"
 
             # Handle non-text content
             if "text/html" not in content_type:
-                return f"✓ Fetched '{url}'\nContent-Type: {content_type}\nSize: {len(response.content):,} bytes\n(Binary content not displayed)"
+                return (
+                    f"Source: {url}\n"
+                    f"Content-Type: {content_type}\n"
+                    f"Size: {len(response.content):,} bytes\n"
+                    f"(Binary content not displayed)"
+                )
 
             # Parse HTML
             soup = BeautifulSoup(response.text, "html.parser")
 
-            # Get title
-            title = soup.title.string.strip() if soup.title and soup.title.string else "No title"
+            # Extract title trước khi clean
+            title = ""
+            if soup.title and soup.title.string:
+                title = soup.title.string.strip()
 
-            # Get meta description
-            meta_desc = ""
-            meta_tag = soup.find("meta", attrs={"name": "description"})
-            if meta_tag and meta_tag.get("content"):
-                meta_desc = meta_tag["content"]
+            # === Content cleaning pipeline ===
 
-            # Remove unwanted elements before conversion
-            for element in soup(["script", "style", "nav", "footer", "header", "aside", "noscript", "iframe"]):
-                element.decompose()
+            # Step 1: Deep clean HTML (tags + class/id patterns)
+            _clean_html_deep(soup)
 
-            # Find main content area
-            main_content = soup.find("main") or soup.find("article") or soup.find("body")
+            # Step 2: Tìm main content area
+            main = soup.find("main") or soup.find("article") or soup.find("body")
+            if not main:
+                main = soup
 
-            if main_content:
-                html_content = str(main_content)
-            else:
-                html_content = str(soup)
+            # Step 3: Xử lý links (giữ external, unwrap internal/nav)
+            _process_links(main, page_domain)
 
-            # Convert HTML to Markdown using markdownify
+            # Step 4: Chuyển tables thành text compact
+            _process_tables(main)
+
+            # Step 5: Convert HTML → Markdown
             markdown_text = md(
-                html_content,
+                str(main),
                 heading_style="ATX",
                 bullets="-",
-                strip=["script", "style", "nav", "footer", "header", "aside"],
             )
 
-            # Clean up excessive whitespace
-            lines = markdown_text.split("\n")
-            cleaned_lines = []
-            prev_empty = False
-            for line in lines:
-                line = line.rstrip()
-                is_empty = not line.strip()
-                if is_empty and prev_empty:
-                    continue
-                cleaned_lines.append(line)
-                prev_empty = is_empty
+            # Step 6: Post-process markdown (bỏ images noise, duplicate heading, etc.)
+            markdown_text = _clean_markdown(markdown_text, title=title)
 
-            markdown_text = "\n".join(cleaned_lines).strip()
+            # Step 7: Smart truncate (ranh giới paragraph/câu)
+            markdown_text = _smart_truncate(markdown_text, max_length)
 
-            # Truncate if needed
-            if len(markdown_text) > max_length:
-                markdown_text = markdown_text[:max_length] + f"\n\n... (truncated, {len(markdown_text) - max_length:,} more characters)"
+            # Build result - compact format, không emoji/divider
+            header = f"Source: {url}"
+            if title:
+                header += f"\nTitle: {title}"
 
-            # Build result
-            result = f"# {title}\n\n"
-            result += f"🔗 {url}\n"
-            if meta_desc:
-                result += f"> {meta_desc}\n"
-            result += f"\n{'─' * 50}\n\n{markdown_text}"
-
-            return result
+            return f"{header}\n\n{markdown_text}"
 
         except requests.exceptions.Timeout:
             return f"Error: Request timed out after {self.timeout} seconds"
         except requests.exceptions.ConnectionError:
             return f"Error: Could not connect to '{url}'"
         except requests.exceptions.HTTPError as e:
-            return f"Error: HTTP {e.response.status_code} - {e.response.reason}"
+            status = getattr(e.response, "status_code", "unknown")
+            reason = getattr(e.response, "reason", str(e))
+            return f"Error: HTTP {status} - {reason}"
         except Exception as e:
             return f"Error fetching URL: {str(e)}"
 
@@ -181,11 +580,12 @@ class WebToolkit:
             # Use DuckDuckGo HTML search (no API key needed)
             search_url = "https://html.duckduckgo.com/html/"
             params = {"q": query}
+            headers = _build_headers(random.choice(_BROWSER_PROFILES))
 
-            response = requests.post(
+            response = self.session.post(
                 search_url,
                 data=params,
-                headers=self.headers,
+                headers=headers,
                 timeout=self.timeout,
             )
             response.raise_for_status()
@@ -225,21 +625,19 @@ class WebToolkit:
                 })
 
             if not results:
-                return f"🔍 No results found for '{query}'"
+                return f"No results found for '{query}'"
 
-            # Format results
-            output = [f"🔍 Search results for '{query}':\n"]
+            # Format results - compact, AI-friendly
+            output = [f"Search: '{query}' ({len(results)} results)\n"]
 
             for r in results:
-                output.append(f"**{r['index']}. {r['title']}**")
-                output.append(f"   🔗 {r['url']}")
+                output.append(f"{r['index']}. {r['title']}")
+                output.append(f"   {r['url']}")
                 if r["snippet"]:
                     output.append(f"   {r['snippet']}")
                 output.append("")
 
-            output.append(f"📊 Found {len(results)} results")
-
-            return "\n".join(output)
+            return "\n".join(output).rstrip()
 
         except requests.exceptions.Timeout:
             return f"Error: Search request timed out after {self.timeout} seconds"

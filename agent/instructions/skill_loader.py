@@ -1,109 +1,146 @@
 import re
 from pathlib import Path
+from typing import Optional
 
 
-def _get_skills_dir() -> Path:
-    """Trả về đường dẫn tới thư mục skills: ~/.kaka-agent/skill/"""
-    return Path.home() / ".kaka-agent" / "skill"
+def _get_skills_dirs(working_dir: Optional[str] = None) -> list[Path]:
+    """Trả về danh sách thư mục skills theo thứ tự ưu tiên (project > global).
+
+    - Global: ~/.kaka-agent/skills/
+    - Project: <working_dir>/.agent/skills/
+
+    Returns:
+        List[Path] — project dir trước (ưu tiên cao hơn), global dir sau.
+    """
+    dirs = []
+    # Project-level skills (ưu tiên cao hơn — đặt trước)
+    if working_dir:
+        project_dir = Path(working_dir) / ".agent" / "skills"
+        dirs.append(project_dir)
+    # Global skills
+    dirs.append(Path.home() / ".kaka-agent" / "skills")
+    return dirs
 
 
-def load_skills() -> str:
-    """Đọc tất cả SKILL.md từ ~/.kaka-agent/skill/<tên skill>/SKILL.md và trích xuất name, description."""
-    skills_dir = _get_skills_dir()
-    skills_info = []
+def _parse_frontmatter(content: str) -> dict:
+    """Parse YAML frontmatter từ nội dung SKILL.md.
 
-    if not skills_dir.exists():
+    Returns:
+        Dict với keys: name, description, content (nội dung sau frontmatter)
+    """
+    match = re.search(r"^---\s*\n(.*?)\n---\s*\n?", content, re.DOTALL)
+    if not match:
+        return {"name": None, "description": None, "content": content}
+
+    frontmatter = match.group(1)
+    name_match = re.search(r"^name:\s*(.+)$", frontmatter, re.MULTILINE)
+    desc_match = re.search(r"^description:\s*(.+)$", frontmatter, re.MULTILINE)
+
+    return {
+        "name": name_match.group(1).strip() if name_match else None,
+        "description": desc_match.group(1).strip() if desc_match else None,
+        "content": content[match.end():].strip(),
+    }
+
+
+def _scan_skills(working_dir: Optional[str] = None) -> dict[str, dict]:
+    """Quét tất cả skills từ cả 2 nguồn, project-level override global cùng folder name.
+
+    Returns:
+        Dict keyed by folder name → {folder, name, description, path}
+    """
+    skills: dict[str, dict] = {}
+    dirs = _get_skills_dirs(working_dir)
+
+    # Duyệt ngược: global trước, project sau → project ghi đè global
+    for skills_dir in reversed(dirs):
+        if not skills_dir.exists():
+            continue
+        for skill_folder in sorted(skills_dir.iterdir()):
+            if not skill_folder.is_dir():
+                continue
+            skill_file = skill_folder / "SKILL.md"
+            if not skill_file.exists():
+                continue
+
+            content = skill_file.read_text(encoding="utf-8")
+            meta = _parse_frontmatter(content)
+
+            if meta["name"] and meta["description"]:
+                skills[skill_folder.name] = {
+                    "folder": skill_folder.name,
+                    "name": meta["name"],
+                    "description": meta["description"],
+                    "path": skill_file,
+                }
+
+    return skills
+
+
+def load_skills(working_dir: Optional[str] = None) -> str:
+    """Đọc tất cả SKILL.md và trích xuất name + description thành summary string.
+
+    Quét cả 2 nguồn:
+    - ~/.kaka-agent/skills/<skill>/SKILL.md (global)
+    - <working_dir>/.agent/skills/<skill>/SKILL.md (project — override global)
+
+    Returns:
+        Markdown string liệt kê available skills, hoặc "" nếu không có skill.
+    """
+    skills = _scan_skills(working_dir)
+
+    if not skills:
         return ""
 
-    for skill_folder in sorted(skills_dir.iterdir()):
-        if skill_folder.is_dir():
-            skill_file = skill_folder / "SKILL.md"
-            if skill_file.exists():
-                content = skill_file.read_text(encoding="utf-8")
-
-                # Parse YAML frontmatter
-                match = re.search(r"^---\s*\n(.*?)\n---", content, re.DOTALL)
-                if match:
-                    frontmatter = match.group(1)
-                    name = re.search(r"^name:\s*(.+)$", frontmatter, re.MULTILINE)
-                    desc = re.search(r"^description:\s*(.+)$", frontmatter, re.MULTILINE)
-
-                    if name and desc:
-                        skills_info.append(
-                            f"- **{name.group(1).strip()}**: {desc.group(1).strip()}"
-                        )
-
-    if skills_info:
-        return "\n## AVAILABLE SKILLS:\n\n" + "\n".join(skills_info) + "\n"
-    return ""
+    lines = [
+        f"- `{s['folder']}` — **{s['name']}**: {s['description']}"
+        for s in skills.values()
+    ]
+    return (
+        "\n## AVAILABLE SKILLS (load via `Skill` tool, NOT callable directly):\n\n"
+        + "\n".join(lines)
+        + "\n"
+    )
 
 
-def load_skill_detail(skill_name: str) -> str:
-    """Đọc chi tiết một skill từ ~/.kaka-agent/skill/<skill_name>/SKILL.md.
+def load_skill_detail(skill_name: str, working_dir: Optional[str] = None) -> str:
+    """Đọc chi tiết một skill, ưu tiên project-level trước, global sau.
 
     Args:
         skill_name: Tên folder của skill (e.g., "web-test", "pdf-processing")
+        working_dir: Working directory để tìm project-level skills
 
     Returns:
         Markdown string với format: # Skill: <name>\n\n<content>
     """
-    skills_dir = _get_skills_dir()
-    skill_path = skills_dir / skill_name / "SKILL.md"
+    dirs = _get_skills_dirs(working_dir)
 
-    if not skills_dir.exists():
-        return "# Error\n\n~/.kaka-agent/skill/ folder not found"
+    # Tìm skill theo thứ tự ưu tiên: project-level trước, global sau
+    for skills_dir in dirs:
+        skill_path = skills_dir / skill_name / "SKILL.md"
+        if skill_path.exists():
+            try:
+                content = skill_path.read_text(encoding="utf-8")
+                meta = _parse_frontmatter(content)
+                name = meta["name"] or skill_name
+                return f"# Skill: {name}\n\n{meta['content']}"
+            except Exception as e:
+                return f"# Error\n\nError reading skill '{skill_name}': {str(e)}"
 
-    if not skill_path.exists():
-        available = [f.name for f in skills_dir.iterdir() if f.is_dir() and (f / "SKILL.md").exists()]
-        return f"# Error\n\nSkill '{skill_name}' not found.\n\n**Available skills:** {', '.join(available) or 'None'}"
-
-    try:
-        content = skill_path.read_text(encoding="utf-8")
-
-        # Extract name from frontmatter and remove frontmatter from content
-        match = re.search(r"^---\s*\n(.*?)\n---\s*\n?", content, re.DOTALL)
-        if match:
-            frontmatter = match.group(1)
-            name_match = re.search(r"^name:\s*(.+)$", frontmatter, re.MULTILINE)
-            name = name_match.group(1).strip() if name_match else skill_name
-            # Remove frontmatter from content
-            content = content[match.end():].strip()
-        else:
-            name = skill_name
-
-        return f"# Skill: {name}\n\n{content}"
-    except Exception as e:
-        return f"# Error\n\nError reading skill '{skill_name}': {str(e)}"
+    # Không tìm thấy → liệt kê available skills
+    all_skills = _scan_skills(working_dir)
+    available = ", ".join(all_skills.keys()) or "None"
+    return f"# Error\n\nSkill '{skill_name}' not found.\n\n**Available skills:** {available}"
 
 
-def list_available_skills() -> list[dict]:
+def list_available_skills(working_dir: Optional[str] = None) -> list[dict]:
     """Liệt kê tất cả skills với thông tin chi tiết.
 
     Returns:
         List các dict chứa thông tin skill: {folder, name, description}
     """
-    skills_dir = _get_skills_dir()
-    skills = []
-
-    if not skills_dir.exists():
-        return skills
-
-    for skill_folder in sorted(skills_dir.iterdir()):
-        if skill_folder.is_dir():
-            skill_file = skill_folder / "SKILL.md"
-            if skill_file.exists():
-                content = skill_file.read_text(encoding="utf-8")
-
-                match = re.search(r"^---\s*\n(.*?)\n---", content, re.DOTALL)
-                if match:
-                    frontmatter = match.group(1)
-                    name = re.search(r"^name:\s*(.+)$", frontmatter, re.MULTILINE)
-                    desc = re.search(r"^description:\s*(.+)$", frontmatter, re.MULTILINE)
-
-                    skills.append({
-                        "folder": skill_folder.name,
-                        "name": name.group(1).strip() if name else skill_folder.name,
-                        "description": desc.group(1).strip() if desc else "",
-                    })
-
-    return skills
+    skills = _scan_skills(working_dir)
+    return [
+        {"folder": s["folder"], "name": s["name"], "description": s["description"]}
+        for s in skills.values()
+    ]

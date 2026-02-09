@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     hf_token: Optional[str] = None
     gemini_api_key: Optional[str] = None
     mistral_api_key: Optional[str] = None
+    opencode_api_key: Optional[str] = None
+    nvidia_api_key: Optional[str] = None
 
     # Default settings
     default_model: str = "glm-4.7-flash"

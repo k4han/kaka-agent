@@ -9,6 +9,8 @@ from typing import Any, Dict, List, Optional
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 
+from agent.utils.sandbox import build_safe_env
+
 
 @dataclass
 class TerminalSession:
@@ -29,6 +31,7 @@ class TerminalSessionManager:
         session_id = session_name or f"term_{uuid.uuid4().hex[:8]}"
 
         # Use PowerShell with optimized configuration
+        safe_env = build_safe_env()
         process = subprocess.Popen(
             ["pwsh.exe", "-NoLogo", "-NoProfile", "-NoExit", "-Command", "-"],
             stdin=subprocess.PIPE,
@@ -40,6 +43,7 @@ class TerminalSessionManager:
             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
             encoding="utf-8",
             errors="replace",
+            env=safe_env,
         )
 
         output_queue = Queue()

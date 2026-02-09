@@ -57,6 +57,18 @@ def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
                 "Copilot-Integration-Id": "vscode-chat"
             }
         },
+        "opencode": {
+            "class": ChatOpenAI,
+            "default_model": "kimi-k2.5-free",
+            "api_key": settings.opencode_api_key,
+            "base_url": "https://opencode.ai/zen/v1",
+        },
+        "nvidia": {
+            "class": ChatOpenAI,
+            "default_model": "minimaxai/minimax-m2.1",
+            "api_key": settings.nvidia_api_key,
+            "base_url": "https://integrate.api.nvidia.com/v1",
+        }
     }
 
     if provider not in providers_config:

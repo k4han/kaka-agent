@@ -8,6 +8,7 @@ from langchain_core.runnables import RunnableConfig
 
 from agent.config import settings
 from agent.core import create_agent
+from agent.instructions import AgentType
 
 
 class BaseInterface(ABC):
@@ -19,6 +20,7 @@ class BaseInterface(ABC):
         model: Optional[str] = None,
         working_dir: str = ".",
         recursion_limit: int = None,
+        agent_type: AgentType = AgentType.CODING,
     ):
         self.provider = provider or settings.default_provider
         self.model = model
@@ -31,6 +33,7 @@ class BaseInterface(ABC):
             provider=self.provider,
             model=self.model,
             root_dir=self.working_dir,
+            agent_type=agent_type,
         )
 
     def get_config(self) -> RunnableConfig:

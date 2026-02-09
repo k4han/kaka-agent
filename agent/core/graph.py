@@ -5,14 +5,17 @@ from langgraph.graph import END, START, StateGraph
 
 from agent.core.nodes import create_llm_call, create_tool_node, should_continue
 from agent.core.state import AgentState
+from agent.instructions import AgentType
 from agent.providers import create_llm
 
 
-def get_default_tools(root_dir: str):
+def get_default_tools(root_dir: str, provider: str = None, model: str = None):
     """Get default tools list
 
     Args:
         root_dir: Root directory for file management and bash
+        provider: LLM provider để truyền cho TaskToolkit
+        model: Tên model để truyền cho TaskToolkit
 
     Returns:
         List of tools
@@ -33,12 +36,12 @@ def get_default_tools(root_dir: str):
     except ImportError as e:
         print(f"BashToolkit ImportError: {e}")
 
-    # Skill loader
+    # Skill tool
     try:
-        from agent.tools import load_skill
-        tools.append(load_skill)
+        from agent.tools import Skill
+        tools.append(Skill)
     except ImportError as e:
-        print(f"load_skill ImportError: {e}")
+        print(f"Skill ImportError: {e}")
 
     # Web tools
     try:
@@ -47,29 +50,43 @@ def get_default_tools(root_dir: str):
     except ImportError as e:
         print(f"WebToolkit ImportError: {e}")
 
-    # Tasl tools
+    # Code execution tools
     try:
-        from agent.tools.task import task
-        tools.append(task)
+        from agent.tools.code import CodeExecutionToolkit
+        tools.extend(CodeExecutionToolkit(working_dir=root_dir).get_tools())
     except ImportError as e:
-        print(f"task ImportError: {e}")
+        print(f"CodeExecutionToolkit ImportError: {e}")
+
+    # Task delegation tools (sub-agent dùng cùng provider/model)
+    try:
+        from agent.tools.tasks import TaskToolkit
+        tools.extend(TaskToolkit(provider=provider, model=model, root_dir=root_dir).get_tools())
+    except ImportError as e:
+        print(f"TaskToolkit ImportError: {e}")
+
     return tools
 
 
-def create_agent(
+def build_graph(
     provider: Optional[str] = None,
     model: Optional[str] = None,
     tools: Optional[List] = None,
-    root_dir: str = ".",
+    system_prompt: Optional[str] = None,
+    agent_type: AgentType = AgentType.CODING,
     checkpointer=None,
 ):
-    """Tạo và compile agent graph
+    """Core graph builder — tạo và compile một agent graph cơ bản.
+
+    Đây là hàm nền tảng để tạo mọi loại agent graph (main agent,
+    sub-agent, specialized agent...). Các hàm cấp cao hơn như
+    create_agent() gọi hàm này bên trong.
 
     Args:
         provider: Nhà cung cấp LLM (zai, openrouter, megallm, google)
         model: Tên model cụ thể
-        tools: Danh sách tools tùy chỉnh. Nếu None sẽ dùng default tools
-        root_dir: Thư mục gốc cho file management tools
+        tools: Danh sách tools. Mặc định [] (không có tools)
+        system_prompt: System prompt tùy chỉnh. Nếu None, dùng template theo agent_type
+        agent_type: Loại agent — chọn template prompt (CODING, PERSONAL_ASSISTANT, DOCS_GEN)
         checkpointer: Checkpointer cho LangGraph. Mặc định InMemorySaver
 
     Returns:
@@ -77,21 +94,17 @@ def create_agent(
     """
     checkpointer = checkpointer or InMemorySaver()
 
-    # Tạo LLM
     llm = create_llm(provider=provider, model=model)
 
-    # Lấy tools
-    if tools is None:
-        tools = get_default_tools(root_dir)
-
+    tools = tools or []
     tools_by_name = {tool.name: tool for tool in tools}
     llm_with_tools = llm.bind_tools(tools)
 
-    # Tạo nodes
-    llm_call = create_llm_call(llm_with_tools)
+    llm_call = create_llm_call(
+        llm_with_tools, system_prompt=system_prompt, agent_type=agent_type
+    )
     tool_node = create_tool_node(tools_by_name)
 
-    # Build graph
     builder = StateGraph(AgentState)
 
     builder.add_node("llm_call", llm_call)
@@ -102,3 +115,39 @@ def create_agent(
     builder.add_edge("tool_node", "llm_call")
 
     return builder.compile(checkpointer=checkpointer)
+
+
+def create_agent(
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
+    tools: Optional[List] = None,
+    root_dir: str = ".",
+    agent_type: AgentType = AgentType.CODING,
+    checkpointer=None,
+):
+    """Tạo main agent với default tools.
+
+    Wrapper trên build_graph() — tự động load default tools nếu không
+    truyền tools tùy chỉnh.
+
+    Args:
+        provider: Nhà cung cấp LLM (zai, openrouter, megallm, google)
+        model: Tên model cụ thể
+        tools: Danh sách tools tùy chỉnh. Nếu None sẽ dùng default tools
+        root_dir: Thư mục gốc cho file management tools
+        agent_type: Loại agent (CODING, PERSONAL_ASSISTANT, DOCS_GEN)
+        checkpointer: Checkpointer cho LangGraph. Mặc định InMemorySaver
+
+    Returns:
+        Compiled LangGraph agent
+    """
+    if tools is None:
+        tools = get_default_tools(root_dir, provider=provider, model=model)
+
+    return build_graph(
+        provider=provider,
+        model=model,
+        tools=tools,
+        agent_type=agent_type,
+        checkpointer=checkpointer,
+    )
