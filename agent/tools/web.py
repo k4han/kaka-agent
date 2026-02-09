@@ -1,13 +1,11 @@
-import re
-from typing import Any, Dict, List, Optional
-from urllib.parse import urljoin, urlparse
+from typing import List
+from urllib.parse import urlparse
 
 import requests
 from bs4 import BeautifulSoup
 from langchain_core.tools import StructuredTool
 from markdownify import markdownify as md
 from pydantic import BaseModel, Field
-
 
 # ===================== Pydantic Input Schemas =====================
 
@@ -82,14 +80,14 @@ class WebToolkit:
 
             # Check content type
             content_type = response.headers.get("Content-Type", "")
-            
+
             # Handle plain text
             if "text/plain" in content_type:
                 content = response.text
                 if len(content) > max_length:
                     content = content[:max_length] + f"\n\n... (truncated, {len(content) - max_length:,} more characters)"
                 return f"📄 {url}\n\n{'─' * 50}\n\n{content}"
-            
+
             # Handle non-text content
             if "text/html" not in content_type:
                 return f"✓ Fetched '{url}'\nContent-Type: {content_type}\nSize: {len(response.content):,} bytes\n(Binary content not displayed)"
@@ -112,7 +110,7 @@ class WebToolkit:
 
             # Find main content area
             main_content = soup.find("main") or soup.find("article") or soup.find("body")
-            
+
             if main_content:
                 html_content = str(main_content)
             else:
@@ -137,7 +135,7 @@ class WebToolkit:
                     continue
                 cleaned_lines.append(line)
                 prev_empty = is_empty
-            
+
             markdown_text = "\n".join(cleaned_lines).strip()
 
             # Truncate if needed

@@ -47,6 +47,12 @@ def get_default_tools(root_dir: str):
     except ImportError as e:
         print(f"WebToolkit ImportError: {e}")
 
+    # Tasl tools
+    try:
+        from agent.tools.task import task
+        tools.append(task)
+    except ImportError as e:
+        print(f"task ImportError: {e}")
     return tools
 
 

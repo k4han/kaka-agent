@@ -21,7 +21,7 @@ class BaseMessengerBot(ABC):
     - stop(): Stop the bot
     - _send_message(): Send message to user
     """
-    
+
     def __init__(
         self,
         provider: Optional[str] = None,
@@ -41,20 +41,20 @@ class BaseMessengerBot(ABC):
         self.model = model
         self.working_dir = working_dir
         self.recursion_limit = recursion_limit or settings.recursion_limit
-        
+
         # Create shared agent
         self._agent = create_agent(
             provider=self.provider,
             model=self.model,
             root_dir=self.working_dir,
         )
-        
+
         # Bot manager reference
         self._bot_manager = get_bot_manager()
-        
+
         # Bot name for identification
         self._bot_name: str = "base"
-    
+
     def _get_config(self, thread_id: str) -> dict:
         """Get runnable config for a specific thread.
         
@@ -68,7 +68,7 @@ class BaseMessengerBot(ABC):
             "configurable": {"thread_id": thread_id},
             "recursion_limit": self.recursion_limit,
         }
-    
+
     async def process_message(self, message: str, user_id: str) -> str:
         """Process a message from a user.
         
@@ -80,7 +80,7 @@ class BaseMessengerBot(ABC):
             Agent's response
         """
         from langchain_core.messages import HumanMessage
-        
+
         try:
             result = self._agent.invoke(
                 {
@@ -89,27 +89,27 @@ class BaseMessengerBot(ABC):
                 },
                 config=self._get_config(user_id),
             )
-            
+
             # Increment message count
             self._bot_manager.increment_message_count(self._bot_name)
-            
+
             # Get last message content
             response = result["messages"][-1].content
             return response
-            
+
         except Exception as e:
             return f"❌ Error: {str(e)}"
-    
+
     @abstractmethod
     async def start(self) -> None:
         """Start the bot. Must be implemented by subclasses."""
         pass
-    
+
     @abstractmethod
     async def stop(self) -> None:
         """Stop the bot. Must be implemented by subclasses."""
         pass
-    
+
     @abstractmethod
     async def _send_message(self, user_id: str, message: str) -> None:
         """Send a message to a user. Must be implemented by subclasses.

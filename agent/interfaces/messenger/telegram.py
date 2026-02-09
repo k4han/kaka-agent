@@ -38,32 +38,32 @@ def markdown_to_telegram_html(text: str) -> str:
         code = match.group(2)
         code_blocks.append((lang, code))
         return f"<<CODE_BLOCK_{len(code_blocks) - 1}>>"
-    
+
     text = re.sub(r'```(\w*)\n?([\s\S]*?)```', save_code_block, text)
-    
+
     # 2. Escape HTML entities in all text
     text = escape_html(text)
-    
+
     # 3. Convert Markdown to HTML (after escaping!)
-    
+
     # Bold: **text** or __text__
     text = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', text, flags=re.DOTALL)
     text = re.sub(r'__(.+?)__', r'<b>\1</b>', text, flags=re.DOTALL)
-    
+
     # Italic: *text* or _text_ (careful with underscores in words)
     text = re.sub(r'(?<!\w)\*([^*\n]+?)\*(?!\w)', r'<i>\1</i>', text)
     text = re.sub(r'(?<!\w)_([^_\n]+?)_(?!\w)', r'<i>\1</i>', text)
-    
+
     # Links: [text](url) - note: () are now escaped as entities
     text = re.sub(r'\[([^\]]+)\]\(([^)]+)\)', r'<a href="\2">\1</a>', text)
-    
+
     # Blockquote: > text (> is now &gt;)
     text = re.sub(r'^&gt;\s*(.*)$', r'<blockquote>\1</blockquote>', text, flags=re.MULTILINE)
     text = re.sub(r'</blockquote>\n<blockquote>', '\n', text)
-    
+
     # Headers: # text -> bold
     text = re.sub(r'^#{1,6}\s+(.+)$', r'<b>\1</b>', text, flags=re.MULTILINE)
-    
+
     # 4. Restore code blocks with proper escaping
     for i, (lang, code) in enumerate(code_blocks):
         escaped_code = escape_html(code)
@@ -72,11 +72,11 @@ def markdown_to_telegram_html(text: str) -> str:
         else:
             replacement = f'<pre>{escaped_code}</pre>'
         text = text.replace(f"&lt;&lt;CODE_BLOCK_{i}&gt;&gt;", replacement)
-    
+
     # 5. Clean up
     text = re.sub(r'\n{3,}', '\n\n', text)
     text = text.strip()
-    
+
     return text
 
 
@@ -92,7 +92,7 @@ class TelegramBot(BaseMessengerBot):
         manager.register("telegram", TelegramBot, token="...")
         await manager.start("telegram")
     """
-    
+
     def __init__(
         self,
         token: Optional[str] = None,
@@ -116,24 +116,24 @@ class TelegramBot(BaseMessengerBot):
             working_dir=working_dir,
             recursion_limit=recursion_limit,
         )
-        
+
         self._bot_name = "telegram"
-        
+
         # Get token from param or config
         config_store = get_config_store()
         self.token = token or config_store.get("bots.telegram.token", "")
-        
+
         if not self.token:
             raise ValueError(
                 "Telegram bot token is required. "
                 "Set it via config or pass as parameter."
             )
-        
+
         # aiogram components (lazy initialization)
         self._bot = None
         self._dp = None
         self._running = False
-    
+
     def _setup_aiogram(self):
         """Setup aiogram bot and dispatcher."""
         try:
@@ -145,10 +145,10 @@ class TelegramBot(BaseMessengerBot):
             raise ImportError(
                 "aiogram is required. Install with: pip install aiogram>=3.4.0"
             )
-        
+
         self._bot = Bot(token=self.token)
         self._dp = Dispatcher()
-        
+
         # Register handlers
         @self._dp.message(Command("start"))
         async def handle_start(message: Message):
@@ -158,7 +158,7 @@ class TelegramBot(BaseMessengerBot):
                 "Bạn có thể gửi tin nhắn cho tôi và tôi sẽ hỗ trợ bạn.\n"
                 "Dùng /help để xem hướng dẫn."
             )
-        
+
         @self._dp.message(Command("help"))
         async def handle_help(message: Message):
             """Handle /help command."""
@@ -173,23 +173,23 @@ class TelegramBot(BaseMessengerBot):
                 "/clear \\- Xóa lịch sử chat"
             )
             await message.answer(help_text, parse_mode="MarkdownV2")
-        
+
         @self._dp.message(Command("clear"))
         async def handle_clear(message: Message):
             """Handle /clear command - reset conversation."""
             # TODO: Implement conversation clearing
             await message.answer("🗑️ Đã xóa lịch sử chat!")
-        
+
         @self._dp.message()
         async def handle_message(message: Message):
             """Handle all text messages."""
             if not message.text:
                 return
-            
+
             user_id = str(message.from_user.id)
             chat_id = message.chat.id
             bot = message.bot
-            
+
             # Use ChatActionSender to show typing indicator continuously
             async with ChatActionSender.typing(
                 bot=bot,
@@ -198,13 +198,13 @@ class TelegramBot(BaseMessengerBot):
             ):
                 # Process message with agent
                 response = await self.process_message(message.text, user_id)
-            
+
             # Send response (split if too long)
             if response and response.strip():
                 await self._send_long_message(chat_id, response)
             else:
                 await message.answer("🤔 Tôi không có phản hồi cho tin nhắn này.")
-    
+
     async def _send_long_message(
         self,
         chat_id: int,
@@ -226,11 +226,11 @@ class TelegramBot(BaseMessengerBot):
                 parse_mode="HTML"
             )
             return
-        
+
         # Split by newlines first, then by length
         chunks = []
         current_chunk = ""
-        
+
         for line in text.split("\n"):
             if len(current_chunk) + len(line) + 1 <= max_length:
                 current_chunk += line + "\n"
@@ -238,10 +238,10 @@ class TelegramBot(BaseMessengerBot):
                 if current_chunk:
                     chunks.append(current_chunk.strip())
                 current_chunk = line + "\n"
-        
+
         if current_chunk:
             chunks.append(current_chunk.strip())
-        
+
         # Send chunks with HTML formatting
         for chunk in chunks:
             html_chunk = markdown_to_telegram_html(chunk)
@@ -251,33 +251,33 @@ class TelegramBot(BaseMessengerBot):
                 parse_mode="HTML"
             )
             await asyncio.sleep(0.5)  # Rate limiting
-    
+
     async def start(self) -> None:
         """Start the Telegram bot in polling mode."""
         if self._running:
             return
-        
+
         self._setup_aiogram()
         self._running = True
-        
+
         try:
             await self._dp.start_polling(self._bot)
         finally:
             self._running = False
-    
+
     async def stop(self) -> None:
         """Stop the Telegram bot."""
         if not self._running:
             return
-        
+
         self._running = False
-        
+
         if self._dp:
             await self._dp.stop_polling()
-        
+
         if self._bot:
             await self._bot.session.close()
-    
+
     async def _send_message(self, user_id: str, message: str) -> None:
         """Send a message to a user.
         
