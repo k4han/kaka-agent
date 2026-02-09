@@ -1,7 +1,7 @@
 from agent.tools.bash import BashToolkit, session_manager
 from agent.tools.code import CodeExecutionToolkit
 from agent.tools.file import FileToolkit
-from agent.tools.skill import skill as Skill
+from agent.tools.skill import SkillToolkit
 from agent.tools.tasks import TaskToolkit
 from agent.tools.web import WebToolkit
 from agent.utils.sandbox import ExecutionErrorCode, ExecutionResult, build_safe_env
@@ -22,6 +22,6 @@ __all__ = [
     "WebToolkit",
     # Task delegation toolkit
     "TaskToolkit",
-    # Skill tool
-    "Skill",
+    # Skill toolkit
+    "SkillToolkit",
 ]

@@ -36,12 +36,12 @@ def get_default_tools(root_dir: str, provider: str = None, model: str = None):
     except ImportError as e:
         print(f"BashToolkit ImportError: {e}")
 
-    # Skill tool
+    # Skill tools
     try:
-        from agent.tools import Skill
-        tools.append(Skill)
+        from agent.tools.skill import SkillToolkit
+        tools.extend(SkillToolkit(working_dir=root_dir).get_tools())
     except ImportError as e:
-        print(f"Skill ImportError: {e}")
+        print(f"SkillToolkit ImportError: {e}")
 
     # Web tools
     try:

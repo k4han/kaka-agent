@@ -1,17 +1,50 @@
-from langchain_core.tools import tool
+from typing import List
+
+from langchain_core.tools import StructuredTool
+from pydantic import BaseModel, Field
 
 from agent.instructions.skill_loader import load_skill_detail
 
 
-@tool("Skill")
-def skill(skill_name: str, working_dir: str = ".") -> str:
-    """Load a specialized skill's detailed instructions by name.
+class SkillInput(BaseModel):
+    skill_name: str = Field(description="Name of the skill to load")
 
-    Searches for the skill in two locations (project-level first, then global):
-    1. <working_dir>/.agent/skills/<skill_name>/SKILL.md
-    2. ~/.kaka-agent/skills/<skill_name>/SKILL.md
 
-    Use this when a task matches one of the available skills listed in context.
-    Returns the full skill instructions including patterns, code examples, and best practices.
+class SkillToolkit:
+    """Toolkit for loading specialized skill instructions.
+
+    Captures ``working_dir`` at construction time so the LLM only needs
+    to provide the skill name.
+
+    Usage:
+        toolkit = SkillToolkit(working_dir="/path/to/project")
+        tools = toolkit.get_tools()
     """
-    return load_skill_detail(skill_name, working_dir=working_dir)
+
+    def __init__(self, working_dir: str = "."):
+        self.working_dir = working_dir
+
+    def _load_skill(self, skill_name: str) -> str:
+        """Load a specialized skill's detailed instructions by name.
+
+        Use this when a task matches one of the available skills listed in context.
+        Returns the full skill instructions including patterns, code examples,
+        and best practices.
+        """
+        return load_skill_detail(skill_name, working_dir=self.working_dir)
+
+    def get_tools(self) -> List[StructuredTool]:
+        """Return list of tools for use with LangChain."""
+        return [
+            StructuredTool.from_function(
+                func=self._load_skill,
+                name="Skill",
+                description=(
+                    "Load a specialized skill's detailed instructions by name. "
+                    "Use this when a task matches one of the available skills "
+                    "listed in context. Returns the full skill instructions "
+                    "including patterns, code examples, and best practices."
+                ),
+                args_schema=SkillInput,
+            ),
+        ]
