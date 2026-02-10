@@ -80,6 +80,17 @@ class DashboardConfig(BaseModel):
     port: int = 8000
 
 
+class GmailConfig(BaseModel):
+    """Cấu hình Gmail."""
+
+    enabled: bool = False
+    credentials_path: str = str(
+        Path.home() / ".kaka-agent" / "credentials.json"
+    )
+    token_path: str = str(Path.home() / ".kaka-agent" / "token.pickle")
+    scopes: list[str] = ["https://www.googleapis.com/auth/gmail.modify"]
+
+
 # ── Main settings ────────────────────────────────────────────
 
 
@@ -126,7 +137,9 @@ class Settings(BaseSettings):
     bots: BotsConfig = BotsConfig()
     dashboard: DashboardConfig = DashboardConfig()
     scheduler: SchedulerConfig = SchedulerConfig()
+    scheduler: SchedulerConfig = SchedulerConfig()
     auth: AuthConfig = AuthConfig()
+    gmail: GmailConfig = GmailConfig()
 
     model_config = ConfigDict(env_file=".env", extra="ignore")
 

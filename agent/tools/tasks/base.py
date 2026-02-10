@@ -20,12 +20,14 @@ class DelegateInput(BaseModel):
             "what format the result should be in."
         )
     )
-    toolkits: List[Literal["web", "file", "bash", "code"]] = Field(
+    toolkits: List[Literal["web", "file", "bash", "code", "gmail"]] = Field(
         default=["web"],
         description=(
             "List of toolkits available to the sub-agent. "
             "Options: 'web' (search & fetch), 'file' (read/write files), "
-            "'bash' (run shell commands), 'code' (execute Python code)"
+            "'bash' (run shell commands), 'code' (execute Python code), "
+            "'bash' (run shell commands), 'code' (execute Python code), "
+            "'gmail' (read emails - handles auth internally)"
         ),
     )
     system_prompt: Optional[str] = Field(
@@ -40,7 +42,11 @@ class DelegateInput(BaseModel):
 DEFAULT_SUB_AGENT_PROMPT = (
     "You are an autonomous assistant that completes tasks independently. "
     "Use the tools available to you to accomplish the given task thoroughly. "
-    "Return a clear, well-structured result."
+    "Return a clear, well-structured result. "
+    "IMPORTANT: If you have access to the 'gmail' toolkit, use it immediately "
+    "to access emails. Authentication is handled automatically by the system. "
+    "Do NOT ask the user for credentials or login information. "
+    "Just call the tools."
 )
 
 
@@ -93,10 +99,14 @@ class TaskToolkit:
                 from agent.tools.code import CodeExecutionToolkit
 
                 resolved.extend(CodeExecutionToolkit(working_dir=self.root_dir).get_tools())
+            elif tk == "gmail":
+                from agent.tools.gmail import GmailToolkit
+
+                resolved.extend(GmailToolkit().get_tools())
 
         return resolved
 
-    def _delegate(
+    async def _delegate(
         self,
         task_name: str,
         task_description: str,
@@ -117,7 +127,7 @@ class TaskToolkit:
             system_prompt=prompt,
         )
 
-        result = sub_agent.invoke(
+        result = await sub_agent.ainvoke(
             {
                 "messages": [{"role": "user", "content": task_description}],
                 "working_dir": self.root_dir,
@@ -130,7 +140,7 @@ class TaskToolkit:
     def get_tools(self) -> list:
         """Trả về danh sách tools (delegate tool)."""
         delegate_tool = StructuredTool.from_function(
-            func=self._delegate,
+            coroutine=self._delegate,
             name="delegate",
             description=(
                 "Delegate a task to an autonomous sub-agent that completes it "
@@ -141,7 +151,10 @@ class TaskToolkit:
                 "- Handle complex tasks that require many tool calls\n"
                 "- Execute autonomous workflows without step-by-step guidance\n\n"
                 "You can choose which toolkits the sub-agent has access to: "
-                "'web', 'file', 'bash'."
+                "'web', 'file', 'bash', 'gmail'.\n\n"
+                "**IMPORTANT**: For email tasks, ALWAYS use the 'gmail' toolkit. "
+                "The sub-agent handles authentication (OAuth) internally, "
+                "so you DO NOT need to ask the user for credentials."
             ),
             args_schema=DelegateInput,
         )
