@@ -1,11 +1,12 @@
 from agent.core.graph import create_agent
-
+from agent.core.graph import AgentType
 working_dir = "C:/Kh4n_C/CODE_C/test_code_fix/f"
 
 agent = create_agent(
     provider="mistral",
     # model="gpt-5-mini",
     root_dir=working_dir,
+    agent_type=AgentType.CODING
 )
 
 config = {"configurable": {"thread_id": "1"}, "recursion_limit": 500}

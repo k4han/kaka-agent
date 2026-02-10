@@ -1,11 +1,23 @@
 """Base Messenger Bot - Abstract base class for all messenger bots"""
 
+import logging
 from abc import ABC, abstractmethod
-from typing import Optional
+from typing import AsyncGenerator, Optional
+
+from langchain_core.messages import (
+    AIMessage,
+    HumanMessage,
+    RemoveMessage,
+    ToolMessage,
+    trim_messages,
+)
+from langgraph.graph.message import REMOVE_ALL_MESSAGES
 
 from agent.config import settings
 from agent.core import create_agent
 from agent.services.bot_manager import get_bot_manager
+
+logger = logging.getLogger(__name__)
 
 
 class BaseMessengerBot(ABC):
@@ -55,39 +67,44 @@ class BaseMessengerBot(ABC):
         # Bot name for identification
         self._bot_name: str = "base"
 
-    def _get_config(self, thread_id: str) -> dict:
+    def _get_config(self, thread_id: str, **metadata) -> dict:
         """Get runnable config for a specific thread.
-        
+
         Args:
             thread_id: Unique identifier for the conversation
-            
+            **metadata: Extra metadata (user_id, interface_type, chat_id)
+                        được truyền vào configurable để tools có thể access
+
         Returns:
             Config dictionary
         """
         return {
-            "configurable": {"thread_id": thread_id},
+            "configurable": {"thread_id": thread_id, **metadata},
             "recursion_limit": self.recursion_limit,
         }
 
-    async def process_message(self, message: str, user_id: str) -> str:
+    async def process_message(
+        self, message: str, user_id: str, **metadata
+    ) -> str:
         """Process a message from a user.
-        
+
         Args:
             message: User's message
             user_id: Unique user identifier (used as thread_id)
-            
+            **metadata: Extra metadata (interface_type, chat_id) cho tools
+
         Returns:
             Agent's response
         """
         from langchain_core.messages import HumanMessage
 
         try:
-            result = self._agent.invoke(
+            result = await self._agent.ainvoke(
                 {
                     "messages": [HumanMessage(content=message)],
                     "working_dir": self.working_dir,
                 },
-                config=self._get_config(user_id),
+                config=self._get_config(user_id, **metadata),
             )
 
             # Increment message count
@@ -99,6 +116,166 @@ class BaseMessengerBot(ABC):
 
         except Exception as e:
             return f"❌ Error: {str(e)}"
+
+    async def astream_message(
+        self, message: str, user_id: str, **metadata
+    ) -> AsyncGenerator[dict, None]:
+        """Stream response node-by-node từ agent.
+
+        Yield state dict sau mỗi node (llm_call, tool_node).
+        Mỗi event chứa key "messages" (full history) và "working_dir".
+
+        Args:
+            message: User's message
+            user_id: Unique user identifier (used as thread_id)
+            **metadata: Extra metadata (interface_type, chat_id) cho tools
+
+        Yields:
+            State dict sau mỗi node execution
+        """
+        async for event in self._agent.astream(
+            {
+                "messages": [HumanMessage(content=message)],
+                "working_dir": self.working_dir,
+            },
+            config=self._get_config(user_id, **metadata),
+            stream_mode="values",
+        ):
+            yield event
+
+        # Increment message count sau khi stream xong
+        self._bot_manager.increment_message_count(self._bot_name)
+
+    @staticmethod
+    def classify_stream_event(last_msg) -> tuple[str, list[str]]:
+        """Phân loại message cuối cùng trong stream event.
+
+        Returns:
+            Tuple (event_type, tool_names):
+            - ("tool_call", ["web_search", ...]) — LLM muốn gọi tools
+            - ("tool_result", ["web_search", ...]) — Tool đã trả kết quả
+            - ("final", []) — Final answer
+            - ("other", []) — HumanMessage hoặc unknown
+        """
+        if isinstance(last_msg, AIMessage):
+            if last_msg.tool_calls:
+                tool_names = [tc["name"] for tc in last_msg.tool_calls]
+                return ("tool_call", tool_names)
+            else:
+                return ("final", [])
+        elif isinstance(last_msg, ToolMessage):
+            return ("tool_result", [last_msg.name] if hasattr(last_msg, 'name') and last_msg.name else [])
+        return ("other", [])
+
+    async def clear_history(self, user_id: str) -> bool:
+        """Xóa toàn bộ history của user — xóa thật sự records khỏi checkpoint DB.
+
+        Thay vì chỉ dùng RemoveMessage (chỉ tạo thêm checkpoint mới),
+        method này DELETE trực tiếp rows từ SQLite để giải phóng dung lượng.
+
+        Args:
+            user_id: User identifier (= thread_id)
+
+        Returns:
+            True nếu thành công
+        """
+        try:
+            from agent.core.checkpointer import HybridSqliteSaver
+
+            # Lấy checkpointer từ compiled graph
+            checkpointer = self._agent.checkpointer
+
+            if isinstance(checkpointer, HybridSqliteSaver):
+                # Xóa thật sự records khỏi SQLite
+                await checkpointer.adelete_thread(user_id)
+                logger.info("Deleted checkpoint data for thread %s", user_id)
+            else:
+                # Fallback cho các backend khác (memory, postgres)
+                config = self._get_config(user_id)
+                state = await self._agent.aget_state(config)
+                if not state or not state.values or not state.values.get("messages"):
+                    return True
+
+                await self._agent.aupdate_state(
+                    config,
+                    {"messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES)]},
+                    as_node="__start__",
+                )
+            return True
+        except Exception as e:
+            logger.error(
+                "Failed to clear history for user %s: %s",
+                user_id,
+                e,
+                exc_info=True,
+            )
+            return False
+
+    async def trim_thread_messages(
+        self,
+        user_id: str,
+        max_tokens: int = 48000,
+        strategy: str = "last",
+    ) -> int:
+        """Trim messages trong state cho user, xóa persistent.
+
+        Đọc state hiện tại → trim_messages() → xóa messages thừa
+        bằng RemoveMessage. Checkpointer lưu state đã trim.
+
+        Args:
+            user_id: User identifier (= thread_id)
+            max_tokens: Ngưỡng token tối đa
+            strategy: "last" (giữ tin cuối) hoặc "first"
+
+        Returns:
+            Số messages đã xóa (0 nếu không cần trim)
+        """
+        config = self._get_config(user_id)
+        try:
+            state = await self._agent.aget_state(config)
+            if not state or not state.values or "messages" not in state.values:
+                return 0
+
+            messages = state.values["messages"]
+            if not messages:
+                return 0
+
+            trimmed = trim_messages(
+                messages,
+                max_tokens=max_tokens,
+                token_counter="approximate",
+                strategy=strategy,
+                start_on="human",
+                include_system=True,
+            )
+
+            if len(trimmed) >= len(messages):
+                return 0  # Không cần trim
+
+            # Tính messages cần xóa
+            trimmed_ids = {m.id for m in trimmed}
+            removes = [
+                RemoveMessage(id=m.id)
+                for m in messages
+                if m.id not in trimmed_ids
+            ]
+
+            if removes:
+                await self._agent.aupdate_state(
+                    config, {"messages": removes}
+                )
+                logger.info(
+                    "Trimmed %d messages for user %s (kept %d)",
+                    len(removes),
+                    user_id,
+                    len(trimmed),
+                )
+
+            return len(removes)
+
+        except Exception as e:
+            logger.warning("Failed to trim messages for user %s: %s", user_id, e)
+            return 0
 
     @abstractmethod
     async def start(self) -> None:
@@ -113,9 +290,35 @@ class BaseMessengerBot(ABC):
     @abstractmethod
     async def _send_message(self, user_id: str, message: str) -> None:
         """Send a message to a user. Must be implemented by subclasses.
-        
+
         Args:
             user_id: User identifier
             message: Message to send
         """
         pass
+
+    async def send_notification(self, chat_id: str, message: str) -> None:
+        """Gửi notification tới user (dùng bởi SchedulerService).
+
+        Override ở subclass để dùng rich formatting (Markdown→HTML, split, etc.).
+        Mặc định fallback về _send_message.
+
+        Args:
+            chat_id: Chat/user ID
+            message: Message to send
+        """
+        await self._send_message(chat_id, message)
+
+    def _register_scheduler_notifier(self) -> None:
+        """Register bot với SchedulerService làm notification callback.
+
+        Gọi trong start() của subclass sau khi bot đã sẵn sàng gửi tin nhắn.
+        """
+        try:
+            from agent.services.scheduler import get_scheduler
+
+            scheduler = get_scheduler()
+            if scheduler.is_started:
+                scheduler.register_notifier(self._bot_name, self)
+        except Exception as e:
+            logger.warning("Could not register scheduler notifier: %s", e)

@@ -1,4 +1,8 @@
-"""Config Store - Manages configuration storage for bots and dashboard"""
+"""Config Store - Manages configuration storage for bots and dashboard.
+
+Default values được lấy từ agent.config.settings (single source of truth).
+User customize qua ~/.kaka-agent/config.yaml.
+"""
 
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -6,33 +10,27 @@ from typing import Any, Dict, Optional
 import yaml
 
 
+def _build_default_config() -> Dict[str, Any]:
+    """Build DEFAULT_CONFIG từ settings — không hardcode defaults ở đây."""
+    from agent.config import settings
+
+    return {
+        "agent": {
+            "default_provider": settings.default_provider,
+            "default_model": settings.default_model,
+            "recursion_limit": settings.recursion_limit,
+        },
+        "bots": settings.bots.model_dump(),
+        "dashboard": settings.dashboard.model_dump(),
+    }
+
+
 class ConfigStore:
     """Stores and manages configuration in YAML format.
-    
-    Config is stored at ~/.kaka-agent/config.yaml
-    """
 
-    DEFAULT_CONFIG = {
-        "agent": {
-            "default_provider": "zai",
-            "default_model": None,
-            "recursion_limit": 100,
-        },
-        "bots": {
-            "telegram": {
-                "enabled": False,
-                "token": "",
-            },
-            "discord": {
-                "enabled": False,
-                "token": "",
-            },
-        },
-        "dashboard": {
-            "host": "0.0.0.0",
-            "port": 8000,
-        },
-    }
+    Config is stored at ~/.kaka-agent/config.yaml.
+    Default values are derived from agent.config.settings.
+    """
 
     def __init__(self, config_dir: Optional[str] = None):
         """Initialize ConfigStore.
@@ -47,6 +45,7 @@ class ConfigStore:
 
         self.config_file = self.config_dir / "config.yaml"
         self._config: Dict[str, Any] = {}
+        self._default_config = _build_default_config()
         self._ensure_config_exists()
         self.load()
 
@@ -55,7 +54,7 @@ class ConfigStore:
         self.config_dir.mkdir(parents=True, exist_ok=True)
 
         if not self.config_file.exists():
-            self._config = self.DEFAULT_CONFIG.copy()
+            self._config = self._default_config.copy()
             self.save()
 
     def load(self) -> Dict[str, Any]:
@@ -68,10 +67,10 @@ class ConfigStore:
             with open(self.config_file, "r", encoding="utf-8") as f:
                 self._config = yaml.safe_load(f) or {}
         except Exception:
-            self._config = self.DEFAULT_CONFIG.copy()
+            self._config = self._default_config.copy()
 
         # Merge with defaults to ensure all keys exist
-        self._config = self._deep_merge(self.DEFAULT_CONFIG, self._config)
+        self._config = self._deep_merge(self._default_config, self._config)
         return self._config
 
     def save(self) -> None:

@@ -1,12 +1,16 @@
 """Bot Manager - Manages lifecycle of messenger bots"""
 
 import asyncio
+import logging
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from typing import Any, Callable, Dict, Optional
 
 from agent.services.config_store import get_config_store
+from agent.services.event_bus import Event, get_event_bus
+
+logger = logging.getLogger(__name__)
 
 
 class BotStatus(str, Enum):
@@ -74,6 +78,31 @@ class BotManager:
         self._bot_configs[name] = config
         self._bots[name] = BotInfo(name=name)
 
+    async def _publish_bot_event(self, name: str, action: str) -> None:
+        """Publish bot status event to EventBus."""
+        info = self._bots.get(name)
+        if not info:
+            return
+        try:
+            bus = get_event_bus()
+            await bus.publish(
+                Event(
+                    type="bot-status",
+                    data={
+                        "name": name,
+                        "action": action,
+                        "status": info.status.value,
+                        "error": info.error,
+                        "message_count": info.message_count,
+                        "started_at": info.started_at.isoformat()
+                        if info.started_at
+                        else None,
+                    },
+                )
+            )
+        except Exception:
+            pass  # EventBus failure should not break bot lifecycle
+
     async def start(self, name: str) -> BotInfo:
         """Start a registered bot.
         
@@ -111,10 +140,12 @@ class BotManager:
 
             info.status = BotStatus.RUNNING
             info.started_at = datetime.now()
+            await self._publish_bot_event(name, "started")
 
         except Exception as e:
             info.status = BotStatus.ERROR
             info.error = str(e)
+            await self._publish_bot_event(name, "error")
 
         return info
 
@@ -134,6 +165,7 @@ class BotManager:
             if info:
                 info.status = BotStatus.ERROR
                 info.error = str(e)
+                await self._publish_bot_event(name, "error")
 
     async def stop(self, name: str) -> BotInfo:
         """Stop a running bot.
@@ -155,28 +187,31 @@ class BotManager:
         info.status = BotStatus.STOPPING
 
         try:
-            # Cancel the running task
-            if name in self._tasks:
-                self._tasks[name].cancel()
-                try:
-                    await self._tasks[name]
-                except asyncio.CancelledError:
-                    pass
-                del self._tasks[name]
-
-            # Stop bot instance
+            # Stop bot instance FIRST — signal graceful shutdown
+            # (e.g. aiogram's stop_polling) trước khi cancel task
             if name in self._bot_instances:
                 bot = self._bot_instances[name]
                 if hasattr(bot, "stop"):
                     await bot.stop()
                 del self._bot_instances[name]
 
+            # Cancel the running task sau khi bot đã signal stop
+            if name in self._tasks:
+                self._tasks[name].cancel()
+                try:
+                    await asyncio.wait_for(self._tasks[name], timeout=5.0)
+                except (asyncio.CancelledError, asyncio.TimeoutError):
+                    pass
+                del self._tasks[name]
+
             info.status = BotStatus.STOPPED
             info.started_at = None
+            await self._publish_bot_event(name, "stopped")
 
         except Exception as e:
             info.status = BotStatus.ERROR
             info.error = str(e)
+            await self._publish_bot_event(name, "error")
 
         return info
 
@@ -220,7 +255,19 @@ class BotManager:
         return list(self._bots.keys())
 
     async def stop_all(self) -> None:
-        """Stop all running bots."""
+        """Stop all running bots với timeout để tránh treo."""
+        try:
+            await asyncio.wait_for(self._stop_all_inner(), timeout=10.0)
+        except asyncio.TimeoutError:
+            logger.warning("Timeout stopping bots, force cancelling tasks...")
+            # Force cancel tất cả task còn lại
+            for name, task in list(self._tasks.items()):
+                task.cancel()
+            self._tasks.clear()
+            self._bot_instances.clear()
+
+    async def _stop_all_inner(self) -> None:
+        """Inner method — stop từng bot."""
         for name in list(self._bots.keys()):
             if self._bots[name].status == BotStatus.RUNNING:
                 await self.stop(name)

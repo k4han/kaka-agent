@@ -35,9 +35,23 @@ dependencies = [
     # Messenger bots
     "aiogram>=3.4.0",
     "discord.py>=2.3.0",
+    # Markdown parsing
+    "mistune>=3.0.0",
+    # Persistence
+    "langgraph-checkpoint-sqlite>=2.0.0",
+    "aiosqlite>=0.20.0",
+    # Scheduler
+    "apscheduler>=3.10.0",
+    # Auth
+    "bcrypt>=4.0.0",
+    "PyJWT>=2.8.0",
 ]
 
 [project.optional-dependencies]
+postgres = [
+    "langgraph-checkpoint-postgres>=2.0.0",
+    "psycopg[binary]>=3.1.0",
+]
 dev = [
     "pytest>=7.0.0",
     "pytest-asyncio>=0.23.0",

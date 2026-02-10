@@ -1,27 +1,17 @@
 """FastAPI REST API Interface for Agent"""
 
-from dataclasses import dataclass
 from typing import Optional
+from uuid import uuid4
 
 from agent.interfaces.base import BaseInterface
 
 
-@dataclass
-class ChatRequest:
-    """Chat request model"""
-    message: str
-    thread_id: Optional[str] = None
-
-
-@dataclass
-class ChatResponse:
-    """Chat response model"""
-    response: str
-    thread_id: str
-
-
 class APIAgent(BaseInterface):
-    """API Agent wrapper for FastAPI"""
+    """API Agent wrapper for FastAPI.
+
+    Dùng 1 compiled graph duy nhất, phân biệt conversation bằng thread_id
+    trong config — đúng cách LangGraph thiết kế checkpointer.
+    """
 
     def __init__(
         self,
@@ -36,20 +26,27 @@ class APIAgent(BaseInterface):
             working_dir=working_dir,
             recursion_limit=recursion_limit,
         )
-        self._sessions = {}
 
-    def chat(self, message: str, thread_id: Optional[str] = None) -> ChatResponse:
-        """Process a chat message"""
+    def chat(self, message: str, thread_id: Optional[str] = None) -> dict:
+        """Process a chat message.
+
+        Args:
+            message: Nội dung message
+            thread_id: Thread ID. Nếu None, tạo thread mới.
+
+        Returns:
+            dict với response và thread_id
+        """
         if thread_id:
-            self.thread_id = thread_id
+            self.set_thread(thread_id)
 
         result = self.invoke(message)
         response = result["messages"][-1].content
 
-        return ChatResponse(
-            response=response,
-            thread_id=self.thread_id
-        )
+        return {
+            "response": response,
+            "thread_id": self.thread_id,
+        }
 
     def run(self):
         """Run is not applicable for API - use create_app()"""
@@ -61,7 +58,10 @@ def create_app(
     model: Optional[str] = None,
     working_dir: str = ".",
 ):
-    """Create FastAPI application
+    """Create FastAPI application.
+
+    Sử dụng 1 agent instance duy nhất, phân biệt conversation bằng thread_id
+    thông qua checkpointer — thay vì tạo agent mới per thread (tốn RAM).
 
     Args:
         provider: LLM provider
@@ -92,6 +92,9 @@ def create_app(
         provider: str
         working_dir: str
 
+    class ThreadInfo(BaseModel):
+        thread_id: str
+
     # Create app
     app = FastAPI(
         title="AI Agent API",
@@ -108,18 +111,12 @@ def create_app(
         allow_headers=["*"],
     )
 
-    # Agent instances per thread
-    agents = {}
-
-    def get_agent(thread_id: str = "default") -> APIAgent:
-        if thread_id not in agents:
-            agents[thread_id] = APIAgent(
-                provider=provider,
-                model=model,
-                working_dir=working_dir,
-            )
-            agents[thread_id].thread_id = thread_id
-        return agents[thread_id]
+    # Single agent instance — conversations distinguished by thread_id via checkpointer
+    agent = APIAgent(
+        provider=provider,
+        model=model,
+        working_dir=working_dir,
+    )
 
     @app.get("/health", response_model=HealthResponse)
     async def health():
@@ -134,30 +131,35 @@ def create_app(
     async def chat(request: ChatRequestModel):
         """Chat with the agent"""
         try:
-            thread_id = request.thread_id or "default"
-            agent = get_agent(thread_id)
-
-            result = agent.chat(request.message, thread_id)
+            thread_id = request.thread_id or str(uuid4())
+            result = agent.chat(request.message, thread_id=thread_id)
 
             return ChatResponseModel(
-                response=result.response,
-                thread_id=result.thread_id,
+                response=result["response"],
+                thread_id=result["thread_id"],
             )
         except Exception as e:
             raise HTTPException(status_code=500, detail=str(e))
 
-    @app.delete("/sessions/{thread_id}")
-    async def delete_session(thread_id: str):
-        """Delete a chat session"""
-        if thread_id in agents:
-            del agents[thread_id]
-            return {"status": "deleted", "thread_id": thread_id}
-        raise HTTPException(status_code=404, detail="Session not found")
+    @app.post("/threads", response_model=ThreadInfo)
+    async def create_thread():
+        """Create a new conversation thread"""
+        new_id = str(uuid4())
+        return ThreadInfo(thread_id=new_id)
 
-    @app.get("/sessions")
-    async def list_sessions():
-        """List active sessions"""
-        return {"sessions": list(agents.keys())}
+    @app.get("/threads/{thread_id}/history")
+    async def get_thread_history(thread_id: str):
+        """Get message history for a thread"""
+        agent.set_thread(thread_id)
+        messages = agent.get_thread_history()
+        return {
+            "thread_id": thread_id,
+            "messages": [
+                {"type": msg.type, "content": msg.content}
+                for msg in messages
+                if hasattr(msg, "content") and msg.content
+            ],
+        }
 
     return app
 

@@ -122,6 +122,19 @@ Communicate concisely, clearly, and naturally like a trusted companion.
 - Provide career and work advice
 - Support decision-making
 
+### ⏰ Scheduling & Automation
+- Schedule recurring tasks (e.g., "tổng hợp tin công nghệ hàng ngày lúc 8h")
+- Use `create_schedule` tool to set up automated tasks
+- Parse natural language time descriptions into schedule parameters:
+  - "5 phút nữa làm X" → schedule_type="once", delay_minutes=5
+  - "1 tiếng nữa làm X" → schedule_type="once", delay_minutes=60
+  - "hàng ngày lúc 8h sáng" → schedule_type="cron", cron_hour=8, cron_minute=0
+  - "mỗi 30 phút" → schedule_type="interval", interval_minutes=30
+  - "các ngày trong tuần lúc 9h" → schedule_type="cron", cron_hour=9, cron_day_of_week="mon-fri"
+- IMPORTANT: Use 'once' for one-time delayed tasks. Use 'interval' ONLY for truly recurring tasks.
+- Use `list_schedules` to show user's active scheduled tasks
+- Use `cancel_schedule` to remove a scheduled task by job_id
+
 ### 💻 Technical (when needed)
 - Help with coding, debugging, explaining concepts
 - Search and lookup information

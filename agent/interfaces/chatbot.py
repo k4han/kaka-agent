@@ -1,45 +1,16 @@
 """Chatbot Interface for Agent - Can be used with Gradio, Streamlit, etc."""
 
-from dataclasses import dataclass, field
 from typing import Generator, List, Optional, Tuple
 
 from agent.interfaces.base import BaseInterface
 
 
-@dataclass
-class Message:
-    """Chat message"""
-    role: str  # "user" or "assistant"
-    content: str
-
-
-@dataclass
-class ChatHistory:
-    """Chat history manager"""
-    messages: List[Message] = field(default_factory=list)
-
-    def add_user_message(self, content: str):
-        self.messages.append(Message(role="user", content=content))
-
-    def add_assistant_message(self, content: str):
-        self.messages.append(Message(role="assistant", content=content))
-
-    def get_history(self) -> List[Tuple[str, str]]:
-        """Get history as list of (user, assistant) tuples for Gradio"""
-        history = []
-        for i in range(0, len(self.messages) - 1, 2):
-            if i + 1 < len(self.messages):
-                user_msg = self.messages[i].content if self.messages[i].role == "user" else ""
-                assistant_msg = self.messages[i + 1].content if self.messages[i + 1].role == "assistant" else ""
-                history.append((user_msg, assistant_msg))
-        return history
-
-    def clear(self):
-        self.messages = []
-
-
 class Chatbot(BaseInterface):
-    """Chatbot interface for web UIs like Gradio or Streamlit"""
+    """Chatbot interface for web UIs like Gradio or Streamlit.
+
+    History được quản lý hoàn toàn bởi LangGraph checkpointer —
+    không cần lưu riêng. Dùng get_thread_history() để lấy messages.
+    """
 
     def __init__(
         self,
@@ -47,51 +18,58 @@ class Chatbot(BaseInterface):
         model: Optional[str] = None,
         working_dir: str = ".",
         recursion_limit: int = None,
+        thread_id: Optional[str] = None,
     ):
         super().__init__(
             provider=provider,
             model=model,
             working_dir=working_dir,
             recursion_limit=recursion_limit,
+            thread_id=thread_id,
         )
-        self.history = ChatHistory()
 
     def chat(self, message: str) -> str:
         """Send a message and get response"""
-        self.history.add_user_message(message)
-
         result = self.invoke(message)
-        response = result["messages"][-1].content
-
-        self.history.add_assistant_message(response)
-        return response
+        return result["messages"][-1].content
 
     def chat_stream(self, message: str) -> Generator[str, None, None]:
         """Stream chat response"""
-        self.history.add_user_message(message)
-
-        full_response = ""
         for event in self.stream(message):
             content = event["messages"][-1].content
             if content:
-                full_response = content
                 yield content
 
-        self.history.add_assistant_message(full_response)
-
     def get_history(self) -> List[Tuple[str, str]]:
-        """Get chat history for UI"""
-        return self.history.get_history()
+        """Get chat history as (user, assistant) tuples for Gradio UI.
+
+        Lấy từ checkpointer state — không cần lưu riêng.
+        """
+        messages = self.get_thread_history()
+        history = []
+        i = 0
+        while i < len(messages):
+            msg = messages[i]
+            if msg.type == "human":
+                # Tìm assistant response tiếp theo (bỏ qua tool messages)
+                assistant_content = ""
+                for j in range(i + 1, len(messages)):
+                    if messages[j].type == "ai" and messages[j].content:
+                        assistant_content = messages[j].content
+                    elif messages[j].type == "human":
+                        break
+                history.append((msg.content, assistant_content))
+            i += 1
+        return history
 
     def clear_history(self):
-        """Clear chat history"""
-        self.history.clear()
-        # Reset thread_id to start fresh conversation
-        self.thread_id = str(int(self.thread_id) + 1)
+        """Clear chat history — tạo thread mới, history cũ vẫn trong DB."""
+        self.new_thread()
 
     def run(self):
         """Run as simple console chatbot (for testing)"""
         print(f"🤖 Chatbot ready! (Provider: {self.provider})")
+        print(f"Thread: {self.thread_id}")
         print("Type 'quit' to exit, 'clear' to clear history.\n")
 
         while True:
@@ -106,7 +84,7 @@ class Chatbot(BaseInterface):
 
                 if user_input.lower() == "clear":
                     self.clear_history()
-                    print("History cleared.\n")
+                    print(f"History cleared. New thread: {self.thread_id}\n")
                     continue
 
                 response = self.chat(user_input)

@@ -30,26 +30,38 @@ class CLI(BaseInterface):
         print(f"📁 Working directory: {self.working_dir}")
         print("Nhập 'exit' hoặc 'q' để thoát.\n")
 
-        while True:
-            try:
-                user_input = input("User: ").strip()
+        try:
+            while True:
+                try:
+                    user_input = input("User: ").strip()
 
-                if not user_input:
-                    continue
+                    if not user_input:
+                        continue
 
-                if user_input.lower() in ["exit", "q", "quit"]:
-                    print("Goodbye! 👋")
+                    if user_input.lower() in ["exit", "q", "quit"]:
+                        print("Goodbye! 👋")
+                        break
+
+                    # Stream response
+                    for event in self.stream(user_input):
+                        event["messages"][-1].pretty_print()
+
+                except KeyboardInterrupt:
+                    print("\nGoodbye! 👋")
                     break
+                except Exception as e:
+                    print(f"❌ Error: {e}")
+        finally:
+            # Flush WAL → main DB trước khi thoát
+            self._close_checkpointer()
 
-                # Stream response
-                for event in self.stream(user_input):
-                    event["messages"][-1].pretty_print()
+    def _close_checkpointer(self):
+        """Close checkpointer — flush WAL file về main DB."""
+        from agent.core.checkpointer import HybridSqliteSaver
 
-            except KeyboardInterrupt:
-                print("\nGoodbye! 👋")
-                break
-            except Exception as e:
-                print(f"❌ Error: {e}")
+        cp = getattr(self.agent, "checkpointer", None)
+        if cp and isinstance(cp, HybridSqliteSaver):
+            cp.close()
 
     def process_single(self, message: str) -> str:
         """Process a single message and return response"""

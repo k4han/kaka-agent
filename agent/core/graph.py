@@ -1,12 +1,20 @@
-from typing import List, Optional
+from typing import Callable, List, Optional
 
-from langgraph.checkpoint.memory import InMemorySaver
+from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
 
+from agent.core.checkpointer import create_checkpointer
 from agent.core.nodes import create_llm_call, create_tool_node, should_continue
 from agent.core.state import AgentState
 from agent.instructions import AgentType
 from agent.providers import create_llm
+
+# Type alias cho custom graph builder function.
+# Tối thiểu nhận (llm, **kwargs) -> CompiledStateGraph.
+# default_graph_builder truyền: llm, tools, system_prompt, agent_type, checkpointer.
+# Custom builder tự chọn nhận những gì cần từ kwargs.
+GraphBuilder = Callable[..., CompiledStateGraph]
 
 
 def get_default_tools(root_dir: str, provider: str = None, model: str = None):
@@ -64,37 +72,46 @@ def get_default_tools(root_dir: str, provider: str = None, model: str = None):
     except ImportError as e:
         print(f"TaskToolkit ImportError: {e}")
 
+    # Schedule tools (tạo/xem/hủy lịch chạy tự động)
+    try:
+        from agent.tools.schedule import ScheduleToolkit
+        tools.extend(ScheduleToolkit().get_tools())
+    except ImportError as e:
+        print(f"ScheduleToolkit ImportError: {e}")
+
     return tools
 
 
-def build_graph(
-    provider: Optional[str] = None,
-    model: Optional[str] = None,
+def default_graph_builder(
+    llm: BaseChatModel,
     tools: Optional[List] = None,
     system_prompt: Optional[str] = None,
     agent_type: AgentType = AgentType.CODING,
     checkpointer=None,
-):
-    """Core graph builder — tạo và compile một agent graph cơ bản.
+    **kwargs,
+) -> CompiledStateGraph:
+    """Graph builder mặc định — topology: START → llm_call ↔ tool_node → END.
 
-    Đây là hàm nền tảng để tạo mọi loại agent graph (main agent,
-    sub-agent, specialized agent...). Các hàm cấp cao hơn như
-    create_agent() gọi hàm này bên trong.
+    Đây là graph builder tiêu chuẩn dùng cho hầu hết agent. Có thể thay thế
+    bằng custom graph builder khác khi truyền vào create_agent(graph_builder=...).
+
+    Custom graph builder chỉ cần nhận (llm, **kwargs) và trả về CompiledStateGraph.
+    create_agent() sẽ truyền: llm, tools, system_prompt, agent_type, checkpointer.
 
     Args:
-        provider: Nhà cung cấp LLM (zai, openrouter, megallm, google)
-        model: Tên model cụ thể
+        llm: LLM instance đã được khởi tạo (BaseChatModel)
         tools: Danh sách tools. Mặc định [] (không có tools)
         system_prompt: System prompt tùy chỉnh. Nếu None, dùng template theo agent_type
         agent_type: Loại agent — chọn template prompt (CODING, PERSONAL_ASSISTANT, DOCS_GEN)
-        checkpointer: Checkpointer cho LangGraph. Mặc định InMemorySaver
+        checkpointer: Checkpointer cho LangGraph. Mặc định từ settings
+            (SQLite). Truyền None để dùng config, hoặc truyền instance cụ thể.
+        **kwargs: Bỏ qua — giữ tương thích khi được gọi với params thừa
 
     Returns:
         Compiled LangGraph agent
     """
-    checkpointer = checkpointer or InMemorySaver()
-
-    llm = create_llm(provider=provider, model=model)
+    if checkpointer is None:
+        checkpointer = create_checkpointer()
 
     tools = tools or []
     tools_by_name = {tool.name: tool for tool in tools}
@@ -117,37 +134,82 @@ def build_graph(
     return builder.compile(checkpointer=checkpointer)
 
 
+# def build_graph(
+#     provider: Optional[str] = None,
+#     model: Optional[str] = None,
+#     tools: Optional[List] = None,
+#     system_prompt: Optional[str] = None,
+#     agent_type: AgentType = AgentType.CODING,
+#     checkpointer=None,
+# ):
+#     """Convenience wrapper — tạo LLM từ provider/model rồi gọi default_graph_builder.
+
+#     Dùng chủ yếu bởi create_sub_agent() và các nơi cần tạo graph nhanh
+#     mà không cần custom topology.
+
+#     Args:
+#         provider: Nhà cung cấp LLM (zai, openrouter, megallm, google)
+#         model: Tên model cụ thể
+#         tools: Danh sách tools. Mặc định [] (không có tools)
+#         system_prompt: System prompt tùy chỉnh. Nếu None, dùng template theo agent_type
+#         agent_type: Loại agent — chọn template prompt (CODING, PERSONAL_ASSISTANT, DOCS_GEN)
+#         checkpointer: Checkpointer cho LangGraph. Mặc định InMemorySaver
+
+#     Returns:
+#         Compiled LangGraph agent
+#     """
+#     llm = create_llm(provider=provider, model=model)
+#     return default_graph_builder(
+#         llm=llm,
+#         tools=tools,
+#         system_prompt=system_prompt,
+#         agent_type=agent_type,
+#         checkpointer=checkpointer,
+#     )
+
+
 def create_agent(
     provider: Optional[str] = None,
     model: Optional[str] = None,
     tools: Optional[List] = None,
     root_dir: str = ".",
-    agent_type: AgentType = AgentType.CODING,
+    system_prompt: Optional[str] = None,
+    agent_type: AgentType = AgentType.PERSONAL_ASSISTANT,
+    graph_builder: Optional[GraphBuilder] = None,
     checkpointer=None,
 ):
-    """Tạo main agent với default tools.
+    """Tạo main agent — entry point chính để khởi tạo agent.
 
-    Wrapper trên build_graph() — tự động load default tools nếu không
-    truyền tools tùy chỉnh.
+    Tự động load default tools nếu không truyền tools tùy chỉnh.
+    Hỗ trợ custom graph builder để thay đổi topology của agent graph.
 
     Args:
         provider: Nhà cung cấp LLM (zai, openrouter, megallm, google)
         model: Tên model cụ thể
         tools: Danh sách tools tùy chỉnh. Nếu None sẽ dùng default tools
+            (chỉ khi dùng default_graph_builder)
         root_dir: Thư mục gốc cho file management tools
+        system_prompt: System prompt tùy chỉnh. Nếu None, dùng template theo agent_type
         agent_type: Loại agent (CODING, PERSONAL_ASSISTANT, DOCS_GEN)
-        checkpointer: Checkpointer cho LangGraph. Mặc định InMemorySaver
+        graph_builder: Custom graph builder function. Nếu None, dùng default_graph_builder.
+            Chỉ cần nhận (llm, **kwargs) -> CompiledStateGraph.
+            kwargs sẽ chứa: tools, system_prompt, agent_type, checkpointer.
+        checkpointer: Checkpointer cho LangGraph. Mặc định từ settings.
 
     Returns:
         Compiled LangGraph agent
     """
-    if tools is None:
+    # Chỉ load default tools khi dùng default builder và không truyền tools
+    if graph_builder is None and tools is None:
         tools = get_default_tools(root_dir, provider=provider, model=model)
 
-    return build_graph(
-        provider=provider,
-        model=model,
-        tools=tools,
+    llm = create_llm(provider=provider, model=model)
+    builder = graph_builder or default_graph_builder
+
+    return builder(
+        llm=llm,
+        tools=tools or [],
+        system_prompt=system_prompt,
         agent_type=agent_type,
         checkpointer=checkpointer,
     )

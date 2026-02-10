@@ -102,13 +102,72 @@ class DiscordBot(BaseMessengerBot):
                 return
 
             user_id = str(message.author.id)
+            username = str(message.author)
+
+            # Handle /pair command
+            if content.startswith("/pair"):
+                await self._handle_pair(message, content, user_id, username)
+                return
+
+            # Pairing guard: nếu đã pair ít nhất 1 user → chỉ respond paired users
+            from agent.services.pairing import get_pairing_service
+            pairing = get_pairing_service()
+
+            if not pairing.is_paired("discord", user_id):
+                await message.reply(
+                    "⚠️ Bạn chưa liên kết với dashboard. Vui lòng chat `/pair <code>` để bắt đầu."
+                )
+                return
 
             # Send typing indicator
             async with message.channel.typing():
-                response = await self.process_message(content, user_id)
+                response = await self.process_message(
+                    content,
+                    user_id,
+                    interface_type="discord",
+                    chat_id=user_id,
+                )
 
             # Send response (split if too long)
             await self._send_long_message(message.channel, response)
+
+    async def _handle_pair(
+        self, message, content: str, user_id: str, username: str
+    ):
+        """Handle /pair <code> command."""
+        from agent.services.pairing import get_pairing_service
+
+        parts = content.strip().split(maxsplit=1)
+        if len(parts) < 2 or not parts[1].strip():
+            await message.reply(
+                "⚠️ Cú pháp: `/pair <mã 6 số>`\n"
+                "Lấy mã pair trên Dashboard → Channels."
+            )
+            return
+
+        code = parts[1].strip()
+        pairing = get_pairing_service()
+        success = pairing.verify_code(code, "discord", user_id, username)
+
+        if success:
+            await message.reply("✅ Liên kết thành công! Bạn đã được pair với dashboard.")
+            # Publish audit event
+            from agent.services.event_bus import Event, get_event_bus
+            event_bus = get_event_bus()
+            await event_bus.publish(Event(
+                type="audit",
+                data={
+                    "action": "user_paired",
+                    "channel": "discord",
+                    "chat_id": user_id,
+                    "username": username,
+                },
+            ))
+        else:
+            await message.reply(
+                "❌ Mã không hợp lệ hoặc đã hết hạn.\n"
+                "Vui lòng tạo mã mới trên Dashboard."
+            )
 
     async def _send_long_message(self, channel, text: str, max_length: int = 2000):
         """Send a long message by splitting into chunks.

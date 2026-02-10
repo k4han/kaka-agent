@@ -1,136 +1,639 @@
 <!DOCTYPE html>
 <html lang="vi">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kaka-Agent Dashboard</title>
     <link rel="stylesheet" href="/static/css/style.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/persist@3.x.x/dist/cdn.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
-<body>
-    <div class="dashboard">
-        <!-- Header -->
-        <header class="header">
-            <div class="logo">
+
+<body x-data="dashboard()" x-init="init()">
+
+    <!-- ==================== Login Screen ==================== -->
+    <div class="login-screen" x-show="!authenticated" x-transition>
+        <div class="login-card">
+            <div class="login-logo">
                 <span class="logo-icon">🤖</span>
-                <h1>Kaka-Agent</h1>
+                <h2>Kaka-Agent</h2>
+                <p>Đăng nhập vào Dashboard</p>
             </div>
-            <div class="status-indicator" id="serverStatus">
-                <span class="status-dot"></span>
-                <span>Connecting...</span>
+            <form class="login-form" @submit.prevent="login()">
+                <div class="form-group">
+                    <label>Mật khẩu</label>
+                    <input type="password" x-model="loginPassword" placeholder="Nhập mật khẩu..." autofocus required>
+                </div>
+                <div class="login-error" x-show="loginError" x-text="loginError" x-transition></div>
+                <button type="submit" class="btn btn-primary" :disabled="loginLoading">
+                    <span x-text="loginLoading ? 'Đang đăng nhập...' : 'Đăng nhập'"></span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== Change Password Modal ==================== -->
+    <div class="modal-overlay" x-show="showChangePassword" x-transition>
+        <div class="modal-card">
+            <h3>🔐 Đổi mật khẩu</h3>
+            <p
+                x-text="mustChangePassword ? 'Bạn cần đổi mật khẩu mặc định trước khi sử dụng Dashboard.' : 'Nhập mật khẩu cũ và mật khẩu mới.'">
+            </p>
+            <form @submit.prevent="changePassword()">
+                <div class="form-group">
+                    <label>Mật khẩu cũ</label>
+                    <input type="password" x-model="oldPassword" placeholder="Mật khẩu hiện tại" required>
+                </div>
+                <div class="form-group">
+                    <label>Mật khẩu mới</label>
+                    <input type="password" x-model="newPassword" placeholder="Mật khẩu mới (tối thiểu 4 ký tự)"
+                        required>
+                </div>
+                <div class="form-group">
+                    <label>Xác nhận mật khẩu mới</label>
+                    <input type="password" x-model="confirmPassword" placeholder="Nhập lại mật khẩu mới" required>
+                </div>
+                <div class="login-error" x-show="changePasswordError" x-text="changePasswordError" x-transition></div>
+                <div class="modal-actions">
+                    <button type="submit" class="btn btn-primary" :disabled="changePasswordLoading">
+                        <span x-text="changePasswordLoading ? 'Đang lưu...' : 'Lưu mật khẩu'"></span>
+                    </button>
+                    <button type="button" class="btn btn-secondary" @click="showChangePassword = false"
+                        x-show="!mustChangePassword">Hủy</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div class="toast-container">
+        <template x-for="toast in toasts" :key="toast.id">
+            <div class="toast" :class="toast.type" x-show="toast.visible" x-transition:enter="toast-enter"
+                x-transition:enter-start="toast-enter-start" x-transition:enter-end="toast-enter-end"
+                x-transition:leave="toast-leave" x-transition:leave-start="toast-leave-start"
+                x-transition:leave-end="toast-leave-end">
+                <span class="toast-icon"
+                    x-text="toast.type === 'success' ? '✓' : toast.type === 'error' ? '✗' : 'ℹ'"></span>
+                <span class="toast-msg" x-text="toast.message"></span>
+                <button class="toast-close" @click="removeToast(toast.id)">×</button>
+            </div>
+        </template>
+    </div>
+
+    <div class="app-layout">
+        <!-- Sidebar -->
+        <aside class="sidebar" :class="{ 'collapsed': sidebarCollapsed }">
+            <div class="sidebar-header">
+                <span class="logo-icon">🤖</span>
+                <h1 class="logo-text" x-show="!sidebarCollapsed">Kaka-Agent</h1>
+            </div>
+
+            <nav class="sidebar-nav">
+                <button class="nav-item" :class="{ active: page === 'overview' }" @click="page = 'overview'">
+                    <span class="nav-icon">📊</span>
+                    <span class="nav-label" x-show="!sidebarCollapsed">Overview</span>
+                </button>
+                <button class="nav-item" :class="{ active: page === 'bots' }" @click="page = 'bots'">
+                    <span class="nav-icon">🔌</span>
+                    <span class="nav-label" x-show="!sidebarCollapsed">Bots</span>
+                </button>
+                <button class="nav-item" :class="{ active: page === 'schedules' }"
+                    @click="page = 'schedules'; loadSchedules()">
+                    <span class="nav-icon">📅</span>
+                    <span class="nav-label" x-show="!sidebarCollapsed">Schedules</span>
+                </button>
+                <button class="nav-item" :class="{ active: page === 'config' }" @click="page = 'config'">
+                    <span class="nav-icon">⚙️</span>
+                    <span class="nav-label" x-show="!sidebarCollapsed">Config</span>
+                </button>
+                <button class="nav-item" :class="{ active: page === 'channels' }"
+                    @click="page = 'channels'; loadChannels()">
+                    <span class="nav-icon">🔗</span>
+                    <span class="nav-label" x-show="!sidebarCollapsed">Channels</span>
+                </button>
+                <button class="nav-item" :class="{ active: page === 'logs' }" @click="page = 'logs'">
+                    <span class="nav-icon">📋</span>
+                    <span class="nav-label" x-show="!sidebarCollapsed">Logs</span>
+                </button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <button class="nav-item" @click="sidebarCollapsed = !sidebarCollapsed">
+                    <span class="nav-icon" x-text="sidebarCollapsed ? '→' : '←'"></span>
+                    <span class="nav-label" x-show="!sidebarCollapsed">Collapse</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Mobile Header -->
+        <header class="mobile-header">
+            <button class="hamburger" @click="mobileMenuOpen = !mobileMenuOpen">☰</button>
+            <span class="mobile-title">🤖 Kaka-Agent</span>
+            <div class="health-badge" :class="connected ? 'ok' : 'err'">
+                <span class="health-dot"></span>
+                <span x-text="connected ? 'Online' : 'Offline'"></span>
             </div>
         </header>
 
+        <!-- Mobile Nav Overlay -->
+        <div class="mobile-overlay" x-show="mobileMenuOpen" x-transition.opacity @click="mobileMenuOpen = false"></div>
+        <nav class="mobile-nav" x-show="mobileMenuOpen" x-transition>
+            <button class="nav-item" :class="{ active: page === 'overview' }"
+                @click="page = 'overview'; mobileMenuOpen = false">📊 Overview</button>
+            <button class="nav-item" :class="{ active: page === 'bots' }"
+                @click="page = 'bots'; mobileMenuOpen = false">🔌 Bots</button>
+            <button class="nav-item" :class="{ active: page === 'schedules' }"
+                @click="page = 'schedules'; loadSchedules(); mobileMenuOpen = false">📅 Schedules</button>
+            <button class="nav-item" :class="{ active: page === 'config' }"
+                @click="page = 'config'; mobileMenuOpen = false">⚙️ Config</button>
+            <button class="nav-item" :class="{ active: page === 'channels' }"
+                @click="page = 'channels'; loadChannels(); mobileMenuOpen = false">🔗 Channels</button>
+            <button class="nav-item" :class="{ active: page === 'logs' }"
+                @click="page = 'logs'; mobileMenuOpen = false">📋 Logs</button>
+        </nav>
+
         <!-- Main Content -->
         <main class="main-content">
-            <!-- Bot Cards Section -->
-            <section class="section">
-                <h2>🔌 Messenger Bots</h2>
-                <div class="bots-grid" id="botsGrid">
-                    <!-- Telegram Bot Card -->
-                    <div class="bot-card" data-bot="telegram">
-                        <div class="bot-header">
-                            <span class="bot-icon">📱</span>
-                            <h3>Telegram</h3>
-                            <span class="bot-status stopped">Stopped</span>
-                        </div>
-                        <div class="bot-stats">
-                            <div class="stat">
-                                <span class="stat-label">Messages</span>
-                                <span class="stat-value" id="telegram-messages">0</span>
-                            </div>
-                            <div class="stat">
-                                <span class="stat-label">Uptime</span>
-                                <span class="stat-value" id="telegram-uptime">-</span>
-                            </div>
-                        </div>
-                        <div class="bot-actions">
-                            <button class="btn btn-start" onclick="startBot('telegram')">Start</button>
-                            <button class="btn btn-stop" onclick="stopBot('telegram')">Stop</button>
+            <!-- Top bar -->
+            <div class="topbar">
+                <h2 class="page-title" x-text="pageTitles[page]"></h2>
+                <div class="session-info">
+                    <div class="health-badge desktop-only" :class="connected ? 'ok' : 'err'">
+                        <span class="health-dot"></span>
+                        <span x-text="connected ? 'Connected' : 'Disconnected'"></span>
+                    </div>
+                    <button class="btn-logout desktop-only" @click="showChangePassword = true"
+                        title="Đổi mật khẩu">🔐</button>
+                    <button class="btn-logout desktop-only" @click="logout()">⏻ Logout</button>
+                </div>
+            </div>
+
+            <!-- ==================== Overview Page ==================== -->
+            <div x-show="page === 'overview'" x-transition>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-card-icon">🤖</div>
+                        <div class="stat-card-info">
+                            <span class="stat-card-value"
+                                x-text="bots.filter(b => b.status === 'running').length"></span>
+                            <span class="stat-card-label">Bots Running</span>
                         </div>
                     </div>
-
-                    <!-- Discord Bot Card -->
-                    <div class="bot-card" data-bot="discord">
-                        <div class="bot-header">
-                            <span class="bot-icon">💬</span>
-                            <h3>Discord</h3>
-                            <span class="bot-status stopped">Stopped</span>
+                    <div class="stat-card">
+                        <div class="stat-card-icon">📅</div>
+                        <div class="stat-card-info">
+                            <span class="stat-card-value" x-text="schedules.filter(s => s.is_active).length"></span>
+                            <span class="stat-card-label">Active Schedules</span>
                         </div>
-                        <div class="bot-stats">
-                            <div class="stat">
-                                <span class="stat-label">Messages</span>
-                                <span class="stat-value" id="discord-messages">0</span>
-                            </div>
-                            <div class="stat">
-                                <span class="stat-label">Uptime</span>
-                                <span class="stat-value" id="discord-uptime">-</span>
-                            </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-card-icon">💬</div>
+                        <div class="stat-card-info">
+                            <span class="stat-card-value"
+                                x-text="bots.reduce((sum, b) => sum + (b.message_count || 0), 0)"></span>
+                            <span class="stat-card-label">Total Messages</span>
                         </div>
-                        <div class="bot-actions">
-                            <button class="btn btn-start" onclick="startBot('discord')">Start</button>
-                            <button class="btn btn-stop" onclick="stopBot('discord')">Stop</button>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-card-icon">📡</div>
+                        <div class="stat-card-info">
+                            <span class="stat-card-value" x-text="sseConnected ? 'Live' : 'Polling'"></span>
+                            <span class="stat-card-label">Event Stream</span>
                         </div>
                     </div>
                 </div>
-            </section>
 
-            <!-- Configuration Section -->
-            <section class="section">
-                <h2>⚙️ Configuration</h2>
-                <div class="config-panel">
-                    <div class="config-group">
-                        <h4>Telegram Bot</h4>
-                        <div class="form-group">
-                            <label for="telegramToken">Bot Token</label>
-                            <input type="password" id="telegramToken" placeholder="Enter Telegram bot token">
-                            <button class="btn btn-small" onclick="saveConfig('bots.telegram.token', document.getElementById('telegramToken').value)">Save</button>
+                <!-- Quick Bot Status -->
+                <div class="section-card">
+                    <h3>Bot Status</h3>
+                    <div class="bots-grid">
+                        <template x-for="bot in bots" :key="bot.name">
+                            <div class="bot-card-mini">
+                                <span class="bot-mini-icon" x-text="bot.name === 'telegram' ? '📱' : '💬'"></span>
+                                <span class="bot-mini-name" x-text="bot.name"></span>
+                                <span class="status-badge" :class="bot.status" x-text="bot.status"></span>
+                            </div>
+                        </template>
+                        <div x-show="bots.length === 0" class="empty-state">No bots registered</div>
+                    </div>
+                </div>
+
+                <!-- Recent Schedules -->
+                <div class="section-card">
+                    <h3>Recent Schedules</h3>
+                    <div class="table-wrapper">
+                        <table class="data-table" x-show="schedules.length > 0">
+                            <thead>
+                                <tr>
+                                    <th>Description</th>
+                                    <th>Type</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template x-for="s in schedules.slice(0, 5)" :key="s.job_id">
+                                    <tr>
+                                        <td x-text="s.description || s.task.substring(0, 60)"></td>
+                                        <td><span class="type-badge" x-text="s.schedule_type"></span></td>
+                                        <td><span class="status-badge" :class="s.is_active ? 'running' : 'stopped'"
+                                                x-text="s.is_active ? 'Active' : 'Paused'"></span></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                        <div x-show="schedules.length === 0" class="empty-state">No scheduled tasks</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== Bots Page ==================== -->
+            <div x-show="page === 'bots'" x-transition>
+                <div class="bots-grid-full">
+                    <template x-for="bot in bots" :key="bot.name">
+                        <div class="bot-card">
+                            <div class="bot-header">
+                                <span class="bot-icon" x-text="bot.name === 'telegram' ? '📱' : '💬'"></span>
+                                <h3 x-text="bot.name.charAt(0).toUpperCase() + bot.name.slice(1)"></h3>
+                                <span class="status-badge" :class="bot.status" x-text="bot.status"></span>
+                            </div>
+                            <div class="bot-stats">
+                                <div class="stat">
+                                    <span class="stat-label">Messages</span>
+                                    <span class="stat-value" x-text="bot.message_count || 0"></span>
+                                </div>
+                                <div class="stat">
+                                    <span class="stat-label">Uptime</span>
+                                    <span class="stat-value"
+                                        x-text="bot.started_at ? formatUptime(bot.started_at) : '-'"></span>
+                                </div>
+                            </div>
+                            <div class="bot-actions">
+                                <button class="btn btn-success" @click="startBot(bot.name)"
+                                    :disabled="bot.status === 'running' || bot.status === 'starting'">Start</button>
+                                <button class="btn btn-danger" @click="stopBot(bot.name)"
+                                    :disabled="bot.status === 'stopped' || bot.status === 'stopping'">Stop</button>
+                                <button class="btn btn-secondary" @click="restartBot(bot.name)"
+                                    :disabled="bot.status !== 'running'">Restart</button>
+                            </div>
+                            <div class="bot-error" x-show="bot.error" x-text="bot.error"></div>
+                        </div>
+                    </template>
+                    <div x-show="bots.length === 0" class="empty-state-large">
+                        <p>No bots registered. Configure tokens in the Config page first.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== Schedules Page ==================== -->
+            <div x-show="page === 'schedules'" x-transition>
+                <!-- Actions bar -->
+                <div class="actions-bar">
+                    <button class="btn btn-primary"
+                        @click="showScheduleForm = !showScheduleForm; if(showScheduleForm) loadChannels()">
+                        <span x-text="showScheduleForm ? '✗ Cancel' : '+ New Schedule'"></span>
+                    </button>
+                    <button class="btn btn-secondary" @click="loadSchedules()">↻ Refresh</button>
+                </div>
+
+                <!-- Create Schedule Form -->
+                <div class="section-card form-panel" x-show="showScheduleForm" x-transition>
+                    <h3>Create New Schedule</h3>
+                    <form @submit.prevent="createSchedule()" class="schedule-form">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>Task / Prompt</label>
+                                <textarea x-model="scheduleForm.task" placeholder="Enter AI task prompt..." rows="3"
+                                    required></textarea>
+                            </div>
+                        </div>
+                        <div class="form-row form-row-3">
+                            <div class="form-group">
+                                <label>Schedule Type</label>
+                                <select x-model="scheduleForm.schedule_type">
+                                    <option value="cron">Cron (recurring)</option>
+                                    <option value="interval">Interval (periodic)</option>
+                                    <option value="once">Once (delayed)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Interface</label>
+                                <select x-model="scheduleForm.interface_type" @change="scheduleForm.chat_id = ''">
+                                    <option value="telegram">Telegram</option>
+                                    <option value="discord">Discord</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Gửi tới</label>
+                                <select x-model="scheduleForm.chat_id">
+                                    <option value="">-- Chọn user --</option>
+                                    <template x-for="u in (channels[scheduleForm.interface_type]?.users || [])"
+                                        :key="u.chat_id">
+                                        <option :value="u.chat_id"
+                                            x-text="(u.username || 'Unknown') + ' (' + u.chat_id + ')'"></option>
+                                    </template>
+                                </select>
+                                <input type="text" x-model="scheduleForm.chat_id"
+                                    x-show="(channels[scheduleForm.interface_type]?.users || []).length === 0"
+                                    placeholder="Chưa có user pair — nhập Chat ID">
+                            </div>
+                        </div>
+
+                        <!-- Dynamic params based on schedule_type -->
+                        <div class="form-row" x-show="scheduleForm.schedule_type === 'cron'">
+                            <div class="form-group">
+                                <label>Cron Expression (hour, minute, day_of_week...)</label>
+                                <div class="cron-inputs">
+                                    <input type="number" x-model.number="scheduleForm.cron_hour"
+                                        placeholder="Hour (0-23)" min="0" max="23">
+                                    <input type="number" x-model.number="scheduleForm.cron_minute"
+                                        placeholder="Minute (0-59)" min="0" max="59">
+                                    <input type="text" x-model="scheduleForm.cron_day_of_week"
+                                        placeholder="Day of week (mon-sun / *)">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="form-row" x-show="scheduleForm.schedule_type === 'interval'">
+                            <div class="form-group">
+                                <label>Interval</label>
+                                <div class="interval-inputs">
+                                    <input type="number" x-model.number="scheduleForm.interval_hours"
+                                        placeholder="Hours" min="0">
+                                    <input type="number" x-model.number="scheduleForm.interval_minutes"
+                                        placeholder="Minutes" min="0">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="form-row" x-show="scheduleForm.schedule_type === 'once'">
+                            <div class="form-group">
+                                <label>Delay (minutes from now)</label>
+                                <input type="number" x-model.number="scheduleForm.delay_minutes"
+                                    placeholder="Delay in minutes" min="1">
+                            </div>
+                        </div>
+
+                        <div class="form-row form-row-2">
+                            <div class="form-group">
+                                <label>Description (optional)</label>
+                                <input type="text" x-model="scheduleForm.description" placeholder="Short description">
+                            </div>
+                            <div class="form-group">
+                                <label>User ID</label>
+                                <input type="text" x-model="scheduleForm.user_id" placeholder="dashboard">
+                            </div>
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary"
+                                :disabled="!scheduleForm.task || !scheduleForm.chat_id">Create
+                                Schedule</button>
+                            <button type="button" class="btn btn-secondary" @click="resetScheduleForm()">Reset</button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Schedules Table -->
+                <div class="section-card">
+                    <div class="table-wrapper">
+                        <table class="data-table" x-show="schedules.length > 0">
+                            <thead>
+                                <tr>
+                                    <th>Job ID</th>
+                                    <th>Description</th>
+                                    <th>Task</th>
+                                    <th>Type</th>
+                                    <th>Params</th>
+                                    <th>Interface</th>
+                                    <th>User</th>
+                                    <th>Created</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template x-for="s in schedules" :key="s.job_id">
+                                    <tr>
+                                        <td class="mono" x-text="s.job_id.replace('sched_', '')"></td>
+                                        <td x-text="s.description || '-'"></td>
+                                        <td class="cell-task" :title="s.task"
+                                            x-text="s.task.substring(0, 50) + (s.task.length > 50 ? '...' : '')"></td>
+                                        <td><span class="type-badge" x-text="s.schedule_type"></span></td>
+                                        <td class="mono cell-params" x-text="formatScheduleParams(s)"></td>
+                                        <td x-text="s.interface_type"></td>
+                                        <td x-text="s.user_id"></td>
+                                        <td x-text="formatDate(s.created_at)"></td>
+                                        <td>
+                                            <span class="status-badge" :class="s.is_active ? 'running' : 'stopped'"
+                                                x-text="s.is_active ? 'Active' : 'Paused'"></span>
+                                        </td>
+                                        <td class="cell-actions">
+                                            <button class="btn-icon" :title="s.is_active ? 'Pause' : 'Resume'"
+                                                @click="toggleSchedule(s.job_id)"
+                                                x-text="s.is_active ? '⏸' : '▶'"></button>
+                                            <button class="btn-icon btn-icon-danger" title="Delete"
+                                                @click="deleteSchedule(s.job_id)">🗑</button>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                        <div x-show="schedules.length === 0" class="empty-state">
+                            No scheduled tasks. Click "New Schedule" to create one.
                         </div>
                     </div>
-                    
-                    <div class="config-group">
-                        <h4>Discord Bot</h4>
+                </div>
+            </div>
+
+            <!-- ==================== Config Page ==================== -->
+            <div x-show="page === 'config'" x-transition>
+                <div class="section-card">
+                    <h3>Telegram Bot</h3>
+                    <div class="form-row form-row-2">
                         <div class="form-group">
-                            <label for="discordToken">Bot Token</label>
-                            <input type="password" id="discordToken" placeholder="Enter Discord bot token">
-                            <button class="btn btn-small" onclick="saveConfig('bots.discord.token', document.getElementById('discordToken').value)">Save</button>
+                            <label>Bot Token</label>
+                            <input type="password" x-model="configForm.telegramToken"
+                                placeholder="Enter Telegram bot token">
+                        </div>
+                        <div class="form-group form-group-action">
+                            <button class="btn btn-primary"
+                                @click="saveConfigKey('bots.telegram.token', configForm.telegramToken)">Save</button>
                         </div>
                     </div>
+                </div>
 
-                    <div class="config-group">
-                        <h4>Agent Settings</h4>
+                <div class="section-card">
+                    <h3>Discord Bot</h3>
+                    <div class="form-row form-row-2">
                         <div class="form-group">
-                            <label for="defaultProvider">Default Provider</label>
-                            <select id="defaultProvider">
+                            <label>Bot Token</label>
+                            <input type="password" x-model="configForm.discordToken"
+                                placeholder="Enter Discord bot token">
+                        </div>
+                        <div class="form-group form-group-action">
+                            <button class="btn btn-primary"
+                                @click="saveConfigKey('bots.discord.token', configForm.discordToken)">Save</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section-card">
+                    <h3>Agent Settings</h3>
+                    <div class="form-row form-row-2">
+                        <div class="form-group">
+                            <label>Default Provider</label>
+                            <select x-model="configForm.defaultProvider">
                                 <option value="zai">ZAI</option>
                                 <option value="openrouter">OpenRouter</option>
                                 <option value="google">Google</option>
                                 <option value="megallm">MegaLLM</option>
-                                <option value="misral">Misral</option>
+                                <option value="mistral">Mistral</option>
                                 <option value="copilot">Copilot</option>
                             </select>
-                            <button class="btn btn-small" onclick="saveConfig('agent.default_provider', document.getElementById('defaultProvider').value)">Save</button>
+                        </div>
+                        <div class="form-group form-group-action">
+                            <button class="btn btn-primary"
+                                @click="saveConfigKey('agent.default_provider', configForm.defaultProvider)">Save</button>
                         </div>
                     </div>
                 </div>
-            </section>
+            </div>
 
-            <!-- Logs Section -->
-            <section class="section">
-                <h2>📋 Logs</h2>
-                <div class="logs-panel">
+            <!-- ==================== Logs Page ==================== -->
+            <div x-show="page === 'logs'" x-transition>
+                <div class="actions-bar">
+                    <button class="btn btn-secondary" @click="logs = []">Clear Logs</button>
+                </div>
+                <div class="section-card logs-panel">
                     <div class="logs-content" id="logsContent">
-                        <p class="log-entry info">Dashboard started...</p>
+                        <template x-for="(entry, i) in logs" :key="i">
+                            <p class="log-entry" :class="entry.type">
+                                <span class="log-time" x-text="entry.time"></span>
+                                <span x-text="entry.message"></span>
+                            </p>
+                        </template>
+                        <div x-show="logs.length === 0" class="empty-state">No log entries yet.</div>
                     </div>
                 </div>
-            </section>
-        </main>
+            </div>
 
-        <!-- Footer -->
-        <footer class="footer">
-            <p>Kaka-Agent Dashboard v0.1.0</p>
-        </footer>
+            <!-- ==================== Channels Page ==================== -->
+            <div x-show="page === 'channels'" x-transition>
+                <div class="channel-cards">
+                    <!-- Telegram Channel -->
+                    <div class="channel-card">
+                        <div class="channel-header">
+                            <span class="channel-icon">📡</span>
+                            <h3>Telegram</h3>
+                            <span class="status-badge"
+                                :class="bots.find(b => b.name === 'telegram')?.status === 'running' ? 'running' : 'stopped'"
+                                x-text="bots.find(b => b.name === 'telegram')?.status || 'not started'"></span>
+                        </div>
+
+                        <!-- Pair Code Section -->
+                        <div class="channel-section">
+                            <h4>🔐 Liên kết (Pair)</h4>
+                            <div x-show="channels.telegram.activeCode" class="pair-code-display">
+                                <div class="pair-code-value" x-text="channels.telegram.activeCode?.code || ''"></div>
+                                <div class="pair-code-timer"
+                                    :class="channels.telegram.countdown <= 60 ? 'expiring' : ''"
+                                    x-text="'Hết hạn sau: ' + formatCountdown(channels.telegram.countdown)">
+                                </div>
+                                <div class="pair-code-hint">Gửi
+                                    <code>/pair <span x-text="channels.telegram.activeCode?.code || ''"></span></code>
+                                    trên Telegram
+                                </div>
+                            </div>
+                            <button class="btn btn-primary" @click="generatePairCode('telegram')">
+                                <span x-text="channels.telegram.activeCode ? '🔄 Tạo mã mới' : '➕ Tạo mã Pair'"></span>
+                            </button>
+                        </div>
+
+                        <!-- Paired Users -->
+                        <div class="channel-section">
+                            <h4>👥 Users đã liên kết (<span x-text="channels.telegram.users.length"></span>)</h4>
+                            <div class="paired-users-list">
+                                <template x-for="user in channels.telegram.users" :key="user.chat_id">
+                                    <div class="paired-user-item">
+                                        <div class="paired-user-avatar"
+                                            x-text="(user.username || user.chat_id)[0].toUpperCase()"></div>
+                                        <div class="paired-user-info">
+                                            <div class="paired-user-name" x-text="user.username || 'Unknown'"></div>
+                                            <div class="paired-user-id" x-text="'ID: ' + user.chat_id"></div>
+                                            <div class="paired-user-date"
+                                                x-text="'Paired: ' + formatDate(user.paired_at)"></div>
+                                        </div>
+                                        <button class="btn-unlink"
+                                            @click="unpairUser('telegram', user.chat_id)">Unpair</button>
+                                    </div>
+                                </template>
+                                <div x-show="channels.telegram.users.length === 0" class="empty-state">
+                                    Chưa có user nào được liên kết. Tạo mã pair và gửi <code>/pair &lt;code&gt;</code>
+                                    trên Telegram.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Discord Channel -->
+                    <div class="channel-card">
+                        <div class="channel-header">
+                            <span class="channel-icon">💬</span>
+                            <h3>Discord</h3>
+                            <span class="status-badge"
+                                :class="bots.find(b => b.name === 'discord')?.status === 'running' ? 'running' : 'stopped'"
+                                x-text="bots.find(b => b.name === 'discord')?.status || 'not started'"></span>
+                        </div>
+
+                        <!-- Pair Code Section -->
+                        <div class="channel-section">
+                            <h4>🔐 Liên kết (Pair)</h4>
+                            <div x-show="channels.discord.activeCode" class="pair-code-display">
+                                <div class="pair-code-value" x-text="channels.discord.activeCode?.code || ''"></div>
+                                <div class="pair-code-timer" :class="channels.discord.countdown <= 60 ? 'expiring' : ''"
+                                    x-text="'Hết hạn sau: ' + formatCountdown(channels.discord.countdown)">
+                                </div>
+                                <div class="pair-code-hint">Gửi
+                                    <code>/pair <span x-text="channels.discord.activeCode?.code || ''"></span></code>
+                                    trên Discord
+                                </div>
+                            </div>
+                            <button class="btn btn-primary" @click="generatePairCode('discord')">
+                                <span x-text="channels.discord.activeCode ? '🔄 Tạo mã mới' : '➕ Tạo mã Pair'"></span>
+                            </button>
+                        </div>
+
+                        <!-- Paired Users -->
+                        <div class="channel-section">
+                            <h4>👥 Users đã liên kết (<span x-text="channels.discord.users.length"></span>)</h4>
+                            <div class="paired-users-list">
+                                <template x-for="user in channels.discord.users" :key="user.chat_id">
+                                    <div class="paired-user-item">
+                                        <div class="paired-user-avatar"
+                                            x-text="(user.username || user.chat_id)[0].toUpperCase()"></div>
+                                        <div class="paired-user-info">
+                                            <div class="paired-user-name" x-text="user.username || 'Unknown'"></div>
+                                            <div class="paired-user-id" x-text="'ID: ' + user.chat_id"></div>
+                                            <div class="paired-user-date"
+                                                x-text="'Paired: ' + formatDate(user.paired_at)"></div>
+                                        </div>
+                                        <button class="btn-unlink"
+                                            @click="unpairUser('discord', user.chat_id)">Unpair</button>
+                                    </div>
+                                </template>
+                                <div x-show="channels.discord.users.length === 0" class="empty-state">
+                                    Chưa có user nào được liên kết. Tạo mã pair và gửi <code>/pair &lt;code&gt;</code>
+                                    trên Discord.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
     </div>
 
     <script src="/static/js/app.js"></script>
 </body>
+
 </html>

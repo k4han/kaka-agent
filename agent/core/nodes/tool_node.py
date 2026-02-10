@@ -1,22 +1,28 @@
 from typing import Literal
 
 from langchain_core.messages import ToolMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END
 
 from agent.core.state import AgentState
 
 
 def create_tool_node(tools_by_name: dict):
-    """Tạo tool node với danh sách tools
+    """Tạo async tool node với danh sách tools.
+
+    Tool node nhận cả state và config từ LangGraph,
+    truyền config xuống tool.ainvoke() để tools có thể
+    access metadata (user_id, interface_type, chat_id, ...).
 
     Args:
         tools_by_name: Dict mapping tool name -> tool instance
 
     Returns:
-        Function node cho LangGraph
+        Async function node cho LangGraph
     """
-    def tool_node(state: AgentState):
-        """Performs the tool call"""
+
+    async def tool_node(state: AgentState, config: RunnableConfig):
+        """Performs the tool call — async, passes config to tools."""
         result = []
         for tool_call in state["messages"][-1].tool_calls:
             tool_name = tool_call["name"]
@@ -31,7 +37,9 @@ def create_tool_node(tools_by_name: dict):
                 )
             else:
                 try:
-                    observation = tool.invoke(tool_call["args"])
+                    observation = await tool.ainvoke(
+                        tool_call["args"], config=config
+                    )
                 except Exception as e:
                     observation = f"Error executing tool '{tool_name}': {e}"
 
@@ -44,10 +52,12 @@ def create_tool_node(tools_by_name: dict):
 
 
 def should_continue(state: AgentState) -> Literal["tool_node", "__end__"]:
-    """Decide if we should continue the loop or stop based upon whether the LLM made a tool call"""
+    """Decide if we should continue the loop or stop based upon whether the LLM made a tool call."""
     messages = state["messages"]
-    last_message = messages[-1]
+    if not messages:
+        return END
 
+    last_message = messages[-1]
     if last_message.tool_calls:
         return "tool_node"
 
