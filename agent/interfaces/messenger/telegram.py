@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import random
 from typing import Optional
 
 from agent.interfaces.messenger.base import BaseMessengerBot
@@ -12,6 +13,25 @@ from agent.interfaces.messenger.formatter import (
 from agent.services.config_store import get_config_store
 
 logger = logging.getLogger(__name__)
+
+LOADING_MESSAGES = [
+    "⏳ Đang xử lý...",
+    "🤔 Đang suy nghĩ...",
+    "🚀 Đang khởi động...",
+    "🔍 Đang tìm kiếm...",
+    "🧠 Đang kích hoạt nơ-ron...",
+    "Đợi xíu nhé...",
+    "Loading...",
+]
+
+FINALIZING_MESSAGES = [
+    "✍️ Đang viết câu trả lời...",
+    "📝 Đang tổng hợp...",
+    "💡 Đã tìm ra câu trả lời...",
+    "Thinking...",
+    "Đang gõ...",
+    "Sắp xong rồi...",
+]
 
 
 class TelegramBot(BaseMessengerBot):
@@ -248,12 +268,14 @@ class TelegramBot(BaseMessengerBot):
         await self._trim_if_needed(user_id)
 
         # Gửi placeholder
-        status_msg = await bot.send_message(chat_id, "⏳ Đang xử lý...")
-        status_lines: list[str] = ["⏳ Đang xử lý..."]
-        last_status_text = "⏳ Đang xử lý..."
+        loading_text = random.choice(LOADING_MESSAGES)
+        status_msg = await bot.send_message(chat_id, loading_text)
+        status_lines: list[str] = [loading_text]
+        last_status_text = loading_text
         final_text = ""
         # Track tool names đang chờ kết quả
         pending_tools: list[str] = []
+        has_final_status = False
 
         async for event in self.astream_message(
             text,
@@ -269,6 +291,16 @@ class TelegramBot(BaseMessengerBot):
             event_type, tool_names = self.classify_stream_event(last_msg)
 
             if event_type == "final":
+                if not has_final_status:
+                    final_msg = random.choice(FINALIZING_MESSAGES)
+                    status_lines.append(f"\n{final_msg}")
+                    new_text = "\n".join(status_lines)
+                    if new_text != last_status_text:
+                        await self._edit_message_safe(
+                            chat_id, status_msg.message_id, new_text
+                        )
+                        last_status_text = new_text
+                    has_final_status = True
                 final_text = last_msg.content or ""
             elif event_type == "tool_call":
                 # Thêm dòng cho mỗi tool đang gọi

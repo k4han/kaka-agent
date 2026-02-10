@@ -1,7 +1,9 @@
-from typing import List, Literal, Optional
+from typing import List, Literal, Optional, Dict
 
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
+
+from agent.tools.tasks.loader import load_all_sub_agents, SubAgentConfig
 
 
 class DelegateInput(BaseModel):
@@ -10,7 +12,7 @@ class DelegateInput(BaseModel):
     task_name: str = Field(
         description=(
             "A short descriptive name for the task "
-            "(e.g., 'research AI news', 'compare products')"
+            "(e.g., 'research_ai_news', 'compare_products')"
         )
     )
     task_description: str = Field(
@@ -20,21 +22,29 @@ class DelegateInput(BaseModel):
             "what format the result should be in."
         )
     )
+    subagent_name: Optional[str] = Field(
+        default=None,
+        description=(
+            "The specific sub-agent to use for this task. "
+            "Refer to the tool description for available options."
+        )
+    )
     toolkits: List[Literal["web", "file", "bash", "code", "gmail"]] = Field(
         default=["web"],
         description=(
             "List of toolkits available to the sub-agent. "
             "Options: 'web' (search & fetch), 'file' (read/write files), "
             "'bash' (run shell commands), 'code' (execute Python code), "
-            "'bash' (run shell commands), 'code' (execute Python code), "
-            "'gmail' (read emails - handles auth internally)"
+            "'gmail' (read emails - handles auth internally). "
+            "Ignored if subagent_name is provided and has defined tools."
         ),
     )
     system_prompt: Optional[str] = Field(
         default=None,
         description=(
             "Optional custom system prompt for the sub-agent. "
-            "If not provided, a default prompt is used."
+            "If not provided, a default prompt is used. "
+            "Ignored if subagent_name is provided."
         ),
     )
 
@@ -77,10 +87,21 @@ class TaskToolkit:
         self.provider = provider
         self.model = model
         self.root_dir = root_dir
+        
+        # Load sub-agents from default directory
+        try:
+            configs = load_all_sub_agents()
+            self.subagents: Dict[str, SubAgentConfig] = {c.name.lower(): c for c in configs}
+        except Exception as e:
+            print(f"Warning: Failed to load sub-agents: {e}")
+            self.subagents = {}
 
     def _resolve_tools(self, toolkits: List[str]) -> list:
         """Resolve tên toolkit thành danh sách tool instances."""
         resolved = []
+        
+        # Deduplicate toolkits
+        toolkits = list(set(toolkits))
 
         for tk in toolkits:
             if tk == "web":
@@ -103,6 +124,9 @@ class TaskToolkit:
                 from agent.tools.gmail import GmailToolkit
 
                 resolved.extend(GmailToolkit().get_tools())
+            elif tk == "internet_search": # Mapping for old config style if needed, or alias
+                 from agent.tools.web import WebToolkit
+                 resolved.extend(WebToolkit().get_tools())
 
         return resolved
 
@@ -110,19 +134,32 @@ class TaskToolkit:
         self,
         task_name: str,
         task_description: str,
+        subagent_name: Optional[str] = None,
         toolkits: List[str] = None,
         system_prompt: Optional[str] = None,
     ) -> str:
         """Thực thi ủy quyền task cho sub-agent."""
         from agent.tools.tasks.sub_agent import create_sub_agent
-
+        
         toolkits = toolkits or ["web"]
-        tools = self._resolve_tools(toolkits)
         prompt = system_prompt or DEFAULT_SUB_AGENT_PROMPT
+        model_to_use = self.model
+
+        # Override with sub-agent config if provided
+        if subagent_name and subagent_name.lower() in self.subagents:
+            agent_config = self.subagents[subagent_name.lower()]
+            if agent_config.tools:
+                toolkits = agent_config.tools
+            if agent_config.system_prompt:
+                prompt = agent_config.system_prompt
+            if agent_config.model:
+                model_to_use = agent_config.model
+        
+        tools = self._resolve_tools(toolkits)
 
         sub_agent = create_sub_agent(
             provider=self.provider,
-            model=self.model,
+            model=model_to_use,
             tools=tools,
             system_prompt=prompt,
         )
@@ -139,6 +176,13 @@ class TaskToolkit:
 
     def get_tools(self) -> list:
         """Trả về danh sách tools (delegate tool)."""
+        
+        subagent_descriptions = ""
+        if self.subagents:
+            subagent_descriptions = "\n\nAvailable Specialized Agents:\n"
+            for name, config in self.subagents.items():
+                subagent_descriptions += f"- '{name}': {config.description}\n"
+
         delegate_tool = StructuredTool.from_function(
             coroutine=self._delegate,
             name="delegate",
@@ -150,8 +194,9 @@ class TaskToolkit:
                 "- Perform multi-step operations (search → fetch → analyze)\n"
                 "- Handle complex tasks that require many tool calls\n"
                 "- Execute autonomous workflows without step-by-step guidance\n\n"
-                "You can choose which toolkits the sub-agent has access to: "
-                "'web', 'file', 'bash', 'gmail'.\n\n"
+                "You can specify a `subagent_name` to use a specialized agent configuration, "
+                "or provide `toolkits` and `system_prompt` for a custom agent."
+                f"{subagent_descriptions}\n"
                 "**IMPORTANT**: For email tasks, ALWAYS use the 'gmail' toolkit. "
                 "The sub-agent handles authentication (OAuth) internally, "
                 "so you DO NOT need to ask the user for credentials."
