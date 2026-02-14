@@ -1,7 +1,7 @@
 
-import sys
-import os
 import logging
+import os
+import sys
 
 # Adjust path to import agent modules
 sys.path.append(os.getcwd())
@@ -11,10 +11,11 @@ logging.basicConfig(level=logging.INFO)
 
 from agent.tools.web import WebToolkit
 
+
 def test_web_tools():
     toolkit = WebToolkit()
     tools = {t.name: t for t in toolkit.get_tools()}
-    
+
     print("Testing websearch with single query...")
     try:
         res = tools["websearch"].func(query="python", num_results=1)

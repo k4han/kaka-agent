@@ -7,11 +7,11 @@ from typing import List, Optional, Union
 from urllib.parse import urlparse
 
 import requests
-from requests.exceptions import SSLError
 from bs4 import BeautifulSoup, NavigableString
 from langchain_core.tools import StructuredTool
 from markdownify import markdownify as md
 from pydantic import BaseModel, Field
+from requests.exceptions import SSLError
 
 # Thử import curl_cffi (bypass TLS fingerprint - giải quyết phần lớn 403)
 try:
@@ -417,7 +417,7 @@ class WebToolkit:
             resp = self._fetch_with_curl_cffi(url, headers, verify=True)
             if resp is not None:
                 return resp
-            
+
             # If failed, try with verify=False (fallback for SSL issues)
             logger.info("curl_cffi (verify=True) failed, retrying with verify=False for %s", url)
             resp = self._fetch_with_curl_cffi(url, headers, verify=False)
@@ -607,7 +607,7 @@ class WebToolkit:
         output = []
         for u in url:
             output.append(f"=== Content from {u} ===\n{results.get(u, '')}\n")
-        
+
         return "\n".join(output)
 
     def _search_single(
@@ -635,7 +635,7 @@ class WebToolkit:
             headers = _build_headers(profile)
 
             response = None
-            
+
             # Try curl_cffi first (better bot bypass)
             if HAS_CURL_CFFI:
                 try:
@@ -661,7 +661,7 @@ class WebToolkit:
                         )
                     except Exception as e:
                          logger.debug(f"curl_cffi search failed: {e}")
-            
+
             # Fallback to requests if curl_cffi missing or failed
             if response is None or response.status_code != 200:
                 try:
@@ -768,7 +768,7 @@ class WebToolkit:
         output = []
         for q in query:
             output.append(f"=== Search results for '{q}' ===\n{results.get(q, '')}\n")
-        
+
         return "\n".join(output)
 
     def get_tools(self) -> List[StructuredTool]:

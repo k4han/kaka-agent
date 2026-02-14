@@ -174,7 +174,7 @@ class SecretStore:
                         logger.warning(f"Failed to decode secret '{key}'")
         except Exception as e:
             logger.error(f"Error reading all secrets: {e}")
-            
+
         return secrets
 
     def is_sensitive(self, key: str) -> bool:
@@ -196,27 +196,27 @@ class SecretStore:
             "key",
             "credentials",
         ]
-        
+
         # Check specific full keys
         if key in [
             "auth.jwt_secret",
-            "auth.password_hash", 
+            "auth.password_hash",
             "auth.first_login"
         ]:
             return True
-            
+
         # Check partial matches for generic terms
         key_parts = key.lower().split('.')
         last_part = key_parts[-1]
-        
+
         for pattern in sensitive_patterns:
             if pattern in last_part or pattern == last_part:
                 return True
-                
+
         # Check paired_channels wildcard
         if key.startswith("paired_channels."):
             return True
-            
+
         return False
 
 

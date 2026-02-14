@@ -1,6 +1,8 @@
 
-import requests
 import concurrent.futures
+
+import requests
+
 
 def fetch(url):
     try:

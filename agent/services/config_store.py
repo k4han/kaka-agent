@@ -5,12 +5,12 @@ User customize qua ~/.kaka-agent/config.yaml.
 """
 
 import asyncio
+import copy
+import logging
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 import yaml
-import copy
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -76,18 +76,18 @@ class ConfigStore:
 
         # Merge with defaults to ensure all keys exist
         self._config = self._deep_merge(self._default_config, self._config)
-        
+
         # Merge secrets from SecretStore
         try:
             from agent.services.secret_store import get_secret_store
             secret_store = get_secret_store()
             secrets = secret_store.get_all()
-            
+
             for key, value in secrets.items():
                 self._update_in_memory(key, value)
         except Exception as e:
             logger.warning(f"Failed to load secrets into ConfigStore: {e}")
-            
+
         return self._config
 
     def save(self) -> None:
@@ -95,13 +95,13 @@ class ConfigStore:
         try:
             from agent.services.secret_store import get_secret_store
             secret_store = get_secret_store()
-            
+
             # Create deep copy to avoid modifying in-memory config which should keep secrets
             config_to_save = copy.deepcopy(self._config)
-            
+
             # Strip sensitive data
             self._strip_sensitive_data(config_to_save, "", secret_store)
-            
+
             with open(self.config_file, "w", encoding="utf-8") as f:
                 yaml.dump(config_to_save, f, default_flow_style=False, allow_unicode=True)
         except Exception as e:
@@ -139,22 +139,22 @@ class ConfigStore:
         try:
             from agent.services.secret_store import get_secret_store
             secret_store = get_secret_store()
-            
+
             if secret_store.is_sensitive(key):
                 # Save to SecretStore ONLY
                 secret_store.set(key, value)
-                
+
                 # Update in-memory config so app sees it immediately
                 self._update_in_memory(key, value)
-                
+
                 # Trigger save to ensure it is REMOVED from YAML if it was there
                 self.save()
-                
+
                 self._publish_config_change(key, value)
                 return
         except Exception as e:
             logger.error(f"Error handling sensitive config '{key}': {e}")
-            # Fallback to normal set if SecretStore fails? 
+            # Fallback to normal set if SecretStore fails?
             # Ideally we should fail or fallback. Let's fallback for robustness.
 
         self._update_in_memory(key, value)
@@ -234,12 +234,12 @@ class ConfigStore:
         keys_to_remove = []
         for key, value in config.items():
             full_key = f"{current_path}.{key}" if current_path else key
-            
+
             if secret_store.is_sensitive(full_key):
                 keys_to_remove.append(key)
             elif isinstance(value, dict):
                 self._strip_sensitive_data(value, full_key, secret_store)
-                
+
         for key in keys_to_remove:
             del config[key]
 

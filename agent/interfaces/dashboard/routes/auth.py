@@ -11,7 +11,6 @@ from agent.services.event_bus import Event, get_event_bus
 from ..dependencies import require_auth
 from ..schemas import ChangePasswordRequest, LoginRequest
 
-
 router = APIRouter(tags=["auth"])
 
 

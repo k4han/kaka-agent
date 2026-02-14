@@ -187,6 +187,9 @@ class DiscordBot(BaseMessengerBot):
         self._setup_discord()
         self._running = True
 
+        # Register with scheduler for notifications
+        self._register_scheduler_notifier()
+
         try:
             await self._client.start(self.token)
         finally:
@@ -210,9 +213,27 @@ class DiscordBot(BaseMessengerBot):
             message: Message to send
         """
         if self._client:
-            user = await self._client.fetch_user(int(user_id))
-            if user:
-                await user.send(message)
+            try:
+                user = await self._client.fetch_user(int(user_id))
+                if user:
+                    await user.send(message)
+            except Exception as e:
+                logger.error("Failed to send Discord message to %s: %s", user_id, e)
+
+    async def send_notification(self, chat_id: str, message: str) -> None:
+        """Send notification with long message support.
+        
+        Args:
+            chat_id: Discord user ID
+            message: Message text (Markdown supported by Discord)
+        """
+        if self._client:
+            try:
+                user = await self._client.fetch_user(int(chat_id))
+                if user:
+                    await self._send_long_message(user, message)
+            except Exception as e:
+                logger.error("Failed to send Discord notification to %s: %s", chat_id, e)
 
 
 def create_discord_bot(**kwargs) -> DiscordBot:
