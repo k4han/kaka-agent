@@ -1,9 +1,9 @@
-from typing import List, Literal, Optional, Dict
+from typing import Dict, List, Literal, Optional
 
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 
-from agent.tools.tasks.loader import load_all_sub_agents, SubAgentConfig
+from agent.tools.tasks.loader import SubAgentConfig, load_all_sub_agents
 
 
 class DelegateInput(BaseModel):
@@ -87,7 +87,7 @@ class TaskToolkit:
         self.provider = provider
         self.model = model
         self.root_dir = root_dir
-        
+
         # Load sub-agents from default directory
         try:
             configs = load_all_sub_agents()
@@ -99,7 +99,7 @@ class TaskToolkit:
     def _resolve_tools(self, toolkits: List[str]) -> list:
         """Resolve tên toolkit thành danh sách tool instances."""
         resolved = []
-        
+
         # Deduplicate toolkits
         toolkits = list(set(toolkits))
 
@@ -140,7 +140,7 @@ class TaskToolkit:
     ) -> str:
         """Thực thi ủy quyền task cho sub-agent."""
         from agent.tools.tasks.sub_agent import create_sub_agent
-        
+
         toolkits = toolkits or ["web"]
         prompt = system_prompt or DEFAULT_SUB_AGENT_PROMPT
         model_to_use = self.model
@@ -154,7 +154,7 @@ class TaskToolkit:
                 prompt = agent_config.system_prompt
             if agent_config.model:
                 model_to_use = agent_config.model
-        
+
         tools = self._resolve_tools(toolkits)
 
         sub_agent = create_sub_agent(
@@ -176,7 +176,7 @@ class TaskToolkit:
 
     def get_tools(self) -> list:
         """Trả về danh sách tools (delegate tool)."""
-        
+
         subagent_descriptions = ""
         if self.subagents:
             subagent_descriptions = "\n\nAvailable Specialized Agents:\n"

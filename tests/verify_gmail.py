@@ -2,7 +2,6 @@
 import asyncio
 import os
 import sys
-from pathlib import Path
 
 # Add project root to path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -25,13 +24,13 @@ async def verify_gmail_toolkit():
         return
 
     toolkit = GmailToolkit()
-    
+
     print("\n>>> Attempting Authentication & Fetching Unread Emails...")
     print("If this is the first time, a browser window should open (or a link will be printed) to log in.")
-    
+
     # This will trigger _authenticate()
     result = toolkit.list_unread_emails(limit=3)
-    
+
     print("\n>>> Result from Gmail:")
     print(result)
 

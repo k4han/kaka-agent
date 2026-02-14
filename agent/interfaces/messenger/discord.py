@@ -4,6 +4,7 @@ from typing import Optional
 
 from agent.interfaces.messenger.base import BaseMessengerBot
 from agent.services.config_store import get_config_store
+from agent.services.secret_store import get_secret_store
 
 
 class DiscordBot(BaseMessengerBot):
@@ -45,7 +46,12 @@ class DiscordBot(BaseMessengerBot):
 
         # Get token from param or config
         config_store = get_config_store()
-        self.token = token or config_store.get("bots.discord.token", "")
+        secret_store = get_secret_store()
+
+        # Priority: Param > SecretStore > ConfigStore
+        self.token = token or secret_store.get("bots.discord.token", "")
+        if not self.token:
+            self.token = config_store.get("bots.discord.token", "")
 
         if not self.token:
             raise ValueError(
@@ -110,10 +116,7 @@ class DiscordBot(BaseMessengerBot):
                 return
 
             # Pairing guard: nếu đã pair ít nhất 1 user → chỉ respond paired users
-            from agent.services.pairing import get_pairing_service
-            pairing = get_pairing_service()
-
-            if not pairing.is_paired("discord", user_id):
+            if not await self.check_pairing(user_id, "discord"):
                 await message.reply(
                     "⚠️ Bạn chưa liên kết với dashboard. Vui lòng chat `/pair <code>` để bắt đầu."
                 )
@@ -135,7 +138,6 @@ class DiscordBot(BaseMessengerBot):
         self, message, content: str, user_id: str, username: str
     ):
         """Handle /pair <code> command."""
-        from agent.services.pairing import get_pairing_service
 
         parts = content.strip().split(maxsplit=1)
         if len(parts) < 2 or not parts[1].strip():
@@ -146,23 +148,13 @@ class DiscordBot(BaseMessengerBot):
             return
 
         code = parts[1].strip()
-        pairing = get_pairing_service()
-        success = pairing.verify_code(code, "discord", user_id, username)
+
+        success = await self.handle_pair_command(
+            code, "discord", user_id, username
+        )
 
         if success:
             await message.reply("✅ Liên kết thành công! Bạn đã được pair với dashboard.")
-            # Publish audit event
-            from agent.services.event_bus import Event, get_event_bus
-            event_bus = get_event_bus()
-            await event_bus.publish(Event(
-                type="audit",
-                data={
-                    "action": "user_paired",
-                    "channel": "discord",
-                    "chat_id": user_id,
-                    "username": username,
-                },
-            ))
         else:
             await message.reply(
                 "❌ Mã không hợp lệ hoặc đã hết hạn.\n"

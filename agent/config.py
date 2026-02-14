@@ -76,7 +76,7 @@ class SchedulerConfig(BaseModel):
 class DashboardConfig(BaseModel):
     """Cấu hình dashboard web UI."""
 
-    host: str = "0.0.0.0"
+    host: str = "localhost"
     port: int = 8000
 
 
@@ -89,6 +89,13 @@ class GmailConfig(BaseModel):
     )
     token_path: str = str(Path.home() / ".kaka-agent" / "token.pickle")
     scopes: list[str] = ["https://www.googleapis.com/auth/gmail.modify"]
+
+
+class PairingConfig(BaseModel):
+    """Cấu hình Pairing Service."""
+
+    code_length: int = 6
+    code_ttl_seconds: int = 300  # 5 phút
 
 
 # ── Main settings ────────────────────────────────────────────
@@ -133,13 +140,22 @@ class Settings(BaseSettings):
     )
     checkpoint_postgres_uri: str = ""
 
+    # Scheduler Persistence
+    scheduler_backend: CheckpointerBackend = CheckpointerBackend.SQLITE
+    scheduler_postgres_uri: str = ""
+
+    # Secret Store (Sensitive Data)
+    secret_store_sqlite_path: str = str(
+        Path.home() / ".kaka-agent" / "data" / "secrets.db"
+    )
+
     # Bots & Dashboard
     bots: BotsConfig = BotsConfig()
     dashboard: DashboardConfig = DashboardConfig()
     scheduler: SchedulerConfig = SchedulerConfig()
-    scheduler: SchedulerConfig = SchedulerConfig()
     auth: AuthConfig = AuthConfig()
     gmail: GmailConfig = GmailConfig()
+    pairing: PairingConfig = PairingConfig()
 
     model_config = ConfigDict(env_file=".env", extra="ignore")
 

@@ -221,6 +221,132 @@ class HybridSqliteSaver(BaseCheckpointSaver):
         self.close()
 
 
+class HybridPostgresSaver(BaseCheckpointSaver):
+    """Postgres checkpointer hoạt động cả sync lẫn async context.
+
+    Tương tự HybridSqliteSaver, dùng 2 connection riêng biệt:
+    - Sync: psycopg.Connection (cho CLI/scripts)
+    - Async: psycopg.AsyncConnection (cho FastAPI/bots)
+    """
+
+    def __init__(self, uri: str):
+        super().__init__()
+        self._uri = uri
+        # Sync init
+        from psycopg import connect
+        self._sync_conn = connect(uri, autocommit=True)
+
+        from langgraph.checkpoint.postgres import PostgresSaver
+        self._sync = PostgresSaver(self._sync_conn)
+        self._sync.setup()
+
+        # Async state
+        self._async: Optional[Any] = None
+        self._async_pool: Optional[Any] = None # AsyncConnectionPool
+        self._async_loop: Optional[Any] = None
+
+    async def _get_async(self):
+        """Lazy-init AsyncPostgresSaver."""
+        import asyncio
+
+        current_loop = asyncio.get_running_loop()
+        if self._async is None or self._async_loop is not current_loop:
+            from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+            from psycopg_pool import AsyncConnectionPool
+
+            # Dùng pool cho async để quản lý connection tốt hơn
+            # prepare_threshold=0: disable prepared statements để tránh
+            # DuplicatePreparedStatement khi connection pool reuse connections
+            self._async_pool = AsyncConnectionPool(
+                self._uri, open=False,
+                kwargs={"autocommit": True, "prepare_threshold": 0},
+            )
+            await self._async_pool.open()
+
+            self._async = AsyncPostgresSaver(self._async_pool)
+            await self._async.setup()
+            self._async_loop = current_loop
+
+        return self._async
+
+    # ── Sync methods ──
+
+    def get_next_version(self, current: str | None, channel: None) -> str:
+        return self._sync.get_next_version(current, channel)
+
+    def get_tuple(self, config: RunnableConfig) -> Optional[CheckpointTuple]:
+        return self._sync.get_tuple(config)
+
+    def put(
+        self,
+        config: RunnableConfig,
+        checkpoint: Checkpoint,
+        metadata: CheckpointMetadata,
+        new_versions: ChannelVersions,
+    ) -> RunnableConfig:
+        return self._sync.put(config, checkpoint, metadata, new_versions)
+
+    def put_writes(
+        self,
+        config: RunnableConfig,
+        writes: Sequence[tuple[str, Any]],
+        task_id: str,
+        task_path: str = "",
+    ) -> None:
+        return self._sync.put_writes(config, writes, task_id, task_path)
+
+    def list(
+        self,
+        config: Optional[RunnableConfig],
+        *,
+        filter: Optional[dict[str, Any]] = None,
+        before: Optional[RunnableConfig] = None,
+        limit: Optional[int] = None,
+    ) -> Iterator[CheckpointTuple]:
+        yield from self._sync.list(config, filter=filter, before=before, limit=limit)
+
+    # ── Async methods ──
+
+    async def aget_tuple(self, config: RunnableConfig) -> Optional[CheckpointTuple]:
+        saver = await self._get_async()
+        return await saver.aget_tuple(config)
+
+    async def aput(
+        self,
+        config: RunnableConfig,
+        checkpoint: Checkpoint,
+        metadata: CheckpointMetadata,
+        new_versions: ChannelVersions,
+    ) -> RunnableConfig:
+        saver = await self._get_async()
+        return await saver.aput(config, checkpoint, metadata, new_versions)
+
+    async def aput_writes(
+        self,
+        config: RunnableConfig,
+        writes: Sequence[tuple[str, Any]],
+        task_id: str,
+        task_path: str = "",
+    ) -> None:
+        saver = await self._get_async()
+        return await saver.aput_writes(config, writes, task_id, task_path)
+
+    async def alist(
+        self,
+        config: Optional[RunnableConfig],
+        *,
+        filter: Optional[dict[str, Any]] = None,
+        before: Optional[RunnableConfig] = None,
+        limit: Optional[int] = None,
+    ) -> AsyncIterator[CheckpointTuple]:
+        saver = await self._get_async()
+        async for item in saver.alist(
+            config, filter=filter, before=before, limit=limit
+        ):
+            yield item
+
+
+
 def _create_memory_checkpointer() -> BaseCheckpointSaver:
     """Tạo in-memory checkpointer — mất data khi restart."""
     return MemorySaver()
@@ -264,17 +390,17 @@ def _create_postgres_checkpointer(uri: str | None = None) -> BaseCheckpointSaver
         )
 
     try:
+        # Kiểm tra thêm psycopg-pool và module async
+        import psycopg_pool
+        from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
         from psycopg import connect
     except ImportError:
         raise ImportError(
-            "psycopg chưa được cài đặt.\n"
-            "Cài bằng: uv add 'psycopg[binary]'"
+            "Thiếu dependencies cho Postgres.\n"
+            "Cài bằng: uv add langgraph-checkpoint-postgres 'psycopg[binary]' psycopg-pool"
         )
 
-    conn = connect(conn_string)
-    checkpointer = PostgresSaver(conn)
-    checkpointer.setup()
-    return checkpointer
+    return HybridPostgresSaver(conn_string)
 
 
 _FACTORY = {

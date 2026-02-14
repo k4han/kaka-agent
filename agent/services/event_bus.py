@@ -8,7 +8,6 @@ import asyncio
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -73,14 +72,10 @@ class EventBus:
         return len(self._subscribers)
 
 
-# ── Singleton ────────────────────────────────────────────────
-
-_event_bus: Optional[EventBus] = None
+# ── Singleton (via ServiceRegistry) ──────────────────────────
 
 
 def get_event_bus() -> EventBus:
     """Lấy singleton EventBus instance."""
-    global _event_bus
-    if _event_bus is None:
-        _event_bus = EventBus()
-    return _event_bus
+    from agent.services.registry import ServiceRegistry
+    return ServiceRegistry.get(EventBus)

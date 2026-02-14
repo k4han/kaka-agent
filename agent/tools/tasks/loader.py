@@ -14,7 +14,7 @@ class SubAgentConfig(BaseModel):
     system_prompt: str = Field(description="The system prompt for the agent")
     tools: List[str] = Field(default_factory=list, description="List of toolkits/tools to enable")
     model: Optional[str] = Field(default=None, description="Specific model to use")
-    
+
     # Optional parameters from frontmatter
     parameters: dict = Field(default_factory=dict, description="Additional parameters like temperature")
 
@@ -30,7 +30,7 @@ def load_sub_agent_from_file(file_path: str) -> SubAgentConfig:
         if len(parts) >= 3:
             frontmatter_yaml = parts[1]
             body = parts[2].strip()
-            
+
             config = yaml.safe_load(frontmatter_yaml)
             return SubAgentConfig(
                 name=config.get("name"),
@@ -40,7 +40,7 @@ def load_sub_agent_from_file(file_path: str) -> SubAgentConfig:
                 parameters=config.get("parameters", {}),
                 system_prompt=body
             )
-    
+
     raise ValueError(f"Invalid sub-agent file format: {file_path}")
 
 
@@ -49,12 +49,12 @@ def load_all_sub_agents(directory: str = "agent/prompts/subagents") -> List[SubA
     configs = []
     # Support both .md and .markdown
     files = glob.glob(os.path.join(directory, "*.md")) + glob.glob(os.path.join(directory, "*.markdown"))
-    
+
     for file_path in files:
         try:
             config = load_sub_agent_from_file(file_path)
             configs.append(config)
         except Exception as e:
             print(f"Error loading sub-agent from {file_path}: {e}")
-            
+
     return configs

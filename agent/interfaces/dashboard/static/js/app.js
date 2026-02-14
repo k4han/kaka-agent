@@ -478,6 +478,13 @@ function dashboard() {
                 const config = await api('/api/config');
                 const provider = config?.agent?.default_provider;
                 if (provider) this.configForm.defaultProvider = provider;
+
+                // Load bot tokens
+                const telegramToken = config?.bots?.telegram?.token;
+                if (telegramToken) this.configForm.telegramToken = telegramToken;
+
+                const discordToken = config?.bots?.discord?.token;
+                if (discordToken) this.configForm.discordToken = discordToken;
             } catch { /* ignore */ }
         },
 

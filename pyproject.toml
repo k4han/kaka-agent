@@ -48,6 +48,8 @@ dependencies = [
     # Gmail Integration
     "google-auth-oauthlib>=1.2.0",
     "google-api-python-client>=2.100.0",
+    "langgraph-checkpoint-postgres>=3.0.4",
+    "psycopg[binary]>=3.3.2",
 ]
 
 [project.optional-dependencies]

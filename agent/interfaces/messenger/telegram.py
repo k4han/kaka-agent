@@ -11,6 +11,7 @@ from agent.interfaces.messenger.formatter import (
     split_html_message,
 )
 from agent.services.config_store import get_config_store
+from agent.services.secret_store import get_secret_store
 
 logger = logging.getLogger(__name__)
 
@@ -73,14 +74,19 @@ class TelegramBot(BaseMessengerBot):
 
         self._bot_name = "telegram"
 
-        # Get token from param or config
         config_store = get_config_store()
-        self.token = token or config_store.get("bots.telegram.token", "")
+        secret_store = get_secret_store()
+
+        # Get token from SecretStore, fallback to env/config
+        self.token = token or secret_store.get("bots.telegram.token", "")
+        # If not in SecretStore (migration pending?), try ConfigStore for backward compatibility
+        if not self.token:
+            self.token = config_store.get("bots.telegram.token", "")
 
         if not self.token:
             raise ValueError(
                 "Telegram bot token is required. "
-                "Set it via config or pass as parameter."
+                "Set it via config, secret store, or pass as parameter."
             )
 
         # Trim settings: YAML override > defaults từ config.py
@@ -162,7 +168,6 @@ class TelegramBot(BaseMessengerBot):
         @self._dp.message(Command("pair"))
         async def handle_pair(message: Message):
             """Handle /pair <code> — liên kết user với dashboard."""
-            from agent.services.pairing import get_pairing_service
 
             args = message.text.strip().split(maxsplit=1)
             if len(args) < 2 or not args[1].strip():
@@ -176,25 +181,14 @@ class TelegramBot(BaseMessengerBot):
             user_id = str(message.from_user.id)
             username = message.from_user.username or message.from_user.full_name or ""
 
-            pairing = get_pairing_service()
-            success = pairing.verify_code(code, "telegram", user_id, username)
+            success = await self.handle_pair_command(
+                code, "telegram", user_id, username
+            )
 
             if success:
                 await message.answer(
                     "✅ Liên kết thành công! Bạn đã được pair với dashboard."
                 )
-                # Publish audit event
-                from agent.services.event_bus import Event, get_event_bus
-                event_bus = get_event_bus()
-                await event_bus.publish(Event(
-                    type="audit",
-                    data={
-                        "action": "user_paired",
-                        "channel": "telegram",
-                        "chat_id": user_id,
-                        "username": username,
-                    },
-                ))
             else:
                 await message.answer(
                     "❌ Mã không hợp lệ hoặc đã hết hạn.\n"
@@ -208,11 +202,9 @@ class TelegramBot(BaseMessengerBot):
                 return
 
             # Pairing guard: nếu đã pair ít nhất 1 user → chỉ respond paired users
-            from agent.services.pairing import get_pairing_service
-            pairing = get_pairing_service()
             user_id = str(message.from_user.id)
 
-            if not pairing.is_paired("telegram", user_id):
+            if not await self.check_pairing(user_id, "telegram"):
                 await message.answer(
                     "⚠️ Bạn chưa liên kết với dashboard. Vui lòng chat `/pair <code>` để bắt đầu."
                 )

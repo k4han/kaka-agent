@@ -2,10 +2,12 @@ import logging
 import random
 import re
 import time
-from typing import List, Optional
+from concurrent.futures import ThreadPoolExecutor
+from typing import List, Optional, Union
 from urllib.parse import urlparse
 
 import requests
+from requests.exceptions import SSLError
 from bs4 import BeautifulSoup, NavigableString
 from langchain_core.tools import StructuredTool
 from markdownify import markdownify as md
@@ -315,12 +317,12 @@ def _smart_truncate(text: str, max_length: int) -> str:
 # ===================== Pydantic Input Schemas =====================
 
 class WebFetchInput(BaseModel):
-    url: str = Field(description="URL to fetch content from")
-    max_length: int = Field(default=10000, description="Maximum content length to return")
+    url: Union[str, List[str]] = Field(description="URL or list of URLs to fetch content from")
+    max_length: int = Field(default=10000, description="Maximum content length to return per URL")
 
 
 class WebSearchInput(BaseModel):
-    query: str = Field(description="Search query")
+    query: Union[str, List[str]] = Field(description="Search query or list of queries")
     num_results: int = Field(default=5, description="Number of results to return (max 10)")
 
 
@@ -364,7 +366,7 @@ class WebToolkit:
             self._session = requests.Session()
         return self._session
 
-    def _fetch_with_curl_cffi(self, url: str, headers: dict) -> Optional[requests.Response]:
+    def _fetch_with_curl_cffi(self, url: str, headers: dict, verify: bool = True) -> Optional[requests.Response]:
         """Fetch bằng curl_cffi - bypass TLS fingerprint."""
         if not HAS_CURL_CFFI:
             return None
@@ -376,6 +378,7 @@ class WebToolkit:
                 timeout=self.timeout,
                 allow_redirects=True,
                 impersonate="chrome131",
+                verify=verify,
             )
             if resp.status_code == 200:
                 return resp
@@ -385,13 +388,14 @@ class WebToolkit:
             logger.debug("curl_cffi failed for %s: %s", url, e)
             return None
 
-    def _fetch_with_requests(self, url: str, headers: dict) -> requests.Response:
+    def _fetch_with_requests(self, url: str, headers: dict, verify: bool = True) -> requests.Response:
         """Fetch bằng requests.Session (giữ cookies)."""
         return self.session.get(
             url,
             headers=headers,
             timeout=self.timeout,
             allow_redirects=True,
+            verify=verify,
         )
 
     def _fetch_with_retries(self, url: str) -> requests.Response:
@@ -409,9 +413,17 @@ class WebToolkit:
         # Strategy 1: curl_cffi (bypass TLS fingerprint - hiệu quả nhất)
         if HAS_CURL_CFFI:
             headers = _build_headers(profiles[0])
-            resp = self._fetch_with_curl_cffi(url, headers)
+            # Try with verify=True first
+            resp = self._fetch_with_curl_cffi(url, headers, verify=True)
             if resp is not None:
                 return resp
+            
+            # If failed, try with verify=False (fallback for SSL issues)
+            logger.info("curl_cffi (verify=True) failed, retrying with verify=False for %s", url)
+            resp = self._fetch_with_curl_cffi(url, headers, verify=False)
+            if resp is not None:
+                 return resp
+
             logger.info("curl_cffi failed, falling back to requests for %s", url)
 
         last_error = None
@@ -426,7 +438,13 @@ class WebToolkit:
             headers = _build_headers(profile, referer=referer)
 
             try:
-                resp = self._fetch_with_requests(url, headers)
+                # Try with verify=True
+                try:
+                    resp = self._fetch_with_requests(url, headers, verify=True)
+                except SSLError:
+                    logger.warning(f"SSLError for {url}, retrying with verify=False")
+                    resp = self._fetch_with_requests(url, headers, verify=False)
+
                 if resp.status_code == 200:
                     return resp
                 if resp.status_code == 403:
@@ -455,7 +473,7 @@ class WebToolkit:
             last_error.raise_for_status()
         raise requests.exceptions.HTTPError(f"Failed after {self.max_retries} retries")
 
-    def _webfetch(
+    def _fetch_single(
         self,
         url: str,
         max_length: int = 10000,
@@ -559,7 +577,40 @@ class WebToolkit:
         except Exception as e:
             return f"Error fetching URL: {str(e)}"
 
-    def _websearch(
+    def _webfetch(
+        self,
+        url: Union[str, List[str]],
+        max_length: int = 10000,
+    ) -> str:
+        """
+        Fetch content from a URL or list of URLs.
+        If a list is provided, fetches configured concurrently.
+        """
+        if isinstance(url, str):
+            return self._fetch_single(url, max_length)
+
+        # Handle list of URLs
+        results = {}
+        with ThreadPoolExecutor(max_workers=min(len(url), 10)) as executor:
+            future_to_url = {
+                executor.submit(self._fetch_single, u, max_length): u
+                for u in url
+            }
+            for future in future_to_url:
+                u = future_to_url[future]
+                try:
+                    results[u] = future.result()
+                except Exception as e:
+                    results[u] = f"Error fetching {u}: {str(e)}"
+
+        # Join results
+        output = []
+        for u in url:
+            output.append(f"=== Content from {u} ===\n{results.get(u, '')}\n")
+        
+        return "\n".join(output)
+
+    def _search_single(
         self,
         query: str,
         num_results: int = 5,
@@ -580,14 +631,56 @@ class WebToolkit:
             # Use DuckDuckGo HTML search (no API key needed)
             search_url = "https://html.duckduckgo.com/html/"
             params = {"q": query}
-            headers = _build_headers(random.choice(_BROWSER_PROFILES))
+            profile = random.choice(_BROWSER_PROFILES)
+            headers = _build_headers(profile)
 
-            response = self.session.post(
-                search_url,
-                data=params,
-                headers=headers,
-                timeout=self.timeout,
-            )
+            response = None
+            
+            # Try curl_cffi first (better bot bypass)
+            if HAS_CURL_CFFI:
+                try:
+                    # Try with verify=True
+                    response = cffi_requests.post(
+                        search_url,
+                        data=params,
+                        headers=headers,
+                        timeout=self.timeout,
+                        impersonate="chrome131",
+                        verify=True,
+                    )
+                except Exception:
+                    # Retry with verify=False if failed (likely SSL)
+                    try:
+                        response = cffi_requests.post(
+                            search_url,
+                            data=params,
+                            headers=headers,
+                            timeout=self.timeout,
+                            impersonate="chrome131",
+                            verify=False,
+                        )
+                    except Exception as e:
+                         logger.debug(f"curl_cffi search failed: {e}")
+            
+            # Fallback to requests if curl_cffi missing or failed
+            if response is None or response.status_code != 200:
+                try:
+                    response = self.session.post(
+                        search_url,
+                        data=params,
+                        headers=headers,
+                        timeout=self.timeout,
+                    )
+                except SSLError:
+                    logger.warning(f"SSLError for search {query}, retrying with verify=False")
+                    response = self.session.post(
+                        search_url,
+                        data=params,
+                        headers=headers,
+                        timeout=self.timeout,
+                        verify=False,
+                    )
+
             response.raise_for_status()
 
             soup = BeautifulSoup(response.text, "html.parser")
@@ -645,6 +738,38 @@ class WebToolkit:
             return "Error: Could not connect to search service"
         except Exception as e:
             return f"Error during search: {str(e)}"
+
+    def _websearch(
+        self,
+        query: Union[str, List[str]],
+        num_results: int = 5,
+    ) -> str:
+        """
+        Search the web using DuckDuckGo. Supports single query or list of queries.
+        """
+        if isinstance(query, str):
+            return self._search_single(query, num_results)
+
+        # Handle list of queries
+        results = {}
+        with ThreadPoolExecutor(max_workers=min(len(query), 5)) as executor:
+            future_to_query = {
+                executor.submit(self._search_single, q, num_results): q
+                for q in query
+            }
+            for future in future_to_query:
+                q = future_to_query[future]
+                try:
+                    results[q] = future.result()
+                except Exception as e:
+                    results[q] = f"Error searching for {q}: {str(e)}"
+
+        # Join results
+        output = []
+        for q in query:
+            output.append(f"=== Search results for '{q}' ===\n{results.get(q, '')}\n")
+        
+        return "\n".join(output)
 
     def get_tools(self) -> List[StructuredTool]:
         """

@@ -19,52 +19,58 @@ def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
     """
     provider = provider or settings.default_provider
 
+    # Default factory cho OpenAI-compatible providers
+    def _openai_factory(m, c):
+        return ChatOpenAI(
+            model=m,
+            api_key=c["api_key"],
+            base_url=c.get("base_url"),
+        )
+
     providers_config = {
         "zai": {
-            "class": ChatOpenAI,
             "default_model": "glm-4.7-flash",
             "api_key": settings.zai_api_key,
             "base_url": "https://api.z.ai/api/paas/v4/",
         },
         "openrouter": {
-            "class": ChatOpenAI,
             "default_model": "x-ai/grok-4.1-fast",
             "api_key": settings.openrouter_api_key,
             "base_url": "https://openrouter.ai/api/v1/",
         },
         "megallm": {
-            "class": ChatOpenAI,
             "default_model": "qwen/qwen3-next-80b-a3b-instruct",
             "api_key": settings.megallm_api_key,
             "base_url": "https://ai.megallm.io/v1",
         },
         "google": {
-            "class": ChatGoogleGenerativeAI,
             "default_model": "gemini-2.5-flash",
             "api_key": settings.gemini_api_key,
+            "factory": lambda m, c: ChatGoogleGenerativeAI(
+                model=m, google_api_key=c["api_key"],
+            ),
         },
         "mistral": {
-            "class": ChatOpenAI,
             "default_model": "devstral-2512",
             "api_key": settings.mistral_api_key,
             "base_url": "https://api.mistral.ai/v1/",
         },
         "copilot": {
-            "class": ChatLiteLLM,
             "default_model": "github_copilot/gpt-5-mini",
             "extra_headers": {
                 "editor-version": "vscode/1.85.1",
                 "Copilot-Integration-Id": "vscode-chat"
-            }
+            },
+            "factory": lambda m, c: ChatLiteLLM(
+                model=m, extra_headers=c.get("extra_headers", {}),
+            ),
         },
         "opencode": {
-            "class": ChatOpenAI,
             "default_model": "kimi-k2.5-free",
             "api_key": settings.opencode_api_key,
             "base_url": "https://opencode.ai/zen/v1",
         },
         "nvidia": {
-            "class": ChatOpenAI,
             "default_model": "minimaxai/minimax-m2.1",
             "api_key": settings.nvidia_api_key,
             "base_url": "https://integrate.api.nvidia.com/v1",
@@ -76,22 +82,8 @@ def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
                         f"Các provider hợp lệ: {list(providers_config.keys())}")
 
     config = providers_config[provider]
-    llm_class = config["class"]
     model_name = model or config["default_model"]
 
-    if llm_class == ChatGoogleGenerativeAI:
-        return llm_class(
-            model=model_name,
-            google_api_key=config["api_key"],
-        )
-    elif llm_class == ChatLiteLLM:
-        return llm_class(
-            model=model_name,
-            extra_headers=config.get("extra_headers", {}),
-        )
-    else:
-        return llm_class(
-            model=model_name,
-            api_key=config["api_key"],
-            base_url=config.get("base_url"),
-        )
+    # Dùng factory riêng nếu provider có, ngược lại dùng OpenAI default
+    factory_fn = config.get("factory", _openai_factory)
+    return factory_fn(model_name, config)

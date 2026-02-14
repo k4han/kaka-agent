@@ -57,10 +57,8 @@ class CLI(BaseInterface):
 
     def _close_checkpointer(self):
         """Close checkpointer — flush WAL file về main DB."""
-        from agent.core.checkpointer import HybridSqliteSaver
-
         cp = getattr(self.agent, "checkpointer", None)
-        if cp and isinstance(cp, HybridSqliteSaver):
+        if cp and hasattr(cp, "close"):
             cp.close()
 
     def process_single(self, message: str) -> str:

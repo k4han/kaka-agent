@@ -4,10 +4,15 @@ Default values được lấy từ agent.config.settings (single source of truth
 User customize qua ~/.kaka-agent/config.yaml.
 """
 
+import asyncio
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 import yaml
+import copy
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def _build_default_config() -> Dict[str, Any]:
@@ -71,12 +76,36 @@ class ConfigStore:
 
         # Merge with defaults to ensure all keys exist
         self._config = self._deep_merge(self._default_config, self._config)
+        
+        # Merge secrets from SecretStore
+        try:
+            from agent.services.secret_store import get_secret_store
+            secret_store = get_secret_store()
+            secrets = secret_store.get_all()
+            
+            for key, value in secrets.items():
+                self._update_in_memory(key, value)
+        except Exception as e:
+            logger.warning(f"Failed to load secrets into ConfigStore: {e}")
+            
         return self._config
 
     def save(self) -> None:
-        """Save configuration to file."""
-        with open(self.config_file, "w", encoding="utf-8") as f:
-            yaml.dump(self._config, f, default_flow_style=False, allow_unicode=True)
+        """Save configuration to file, excluding sensitive data."""
+        try:
+            from agent.services.secret_store import get_secret_store
+            secret_store = get_secret_store()
+            
+            # Create deep copy to avoid modifying in-memory config which should keep secrets
+            config_to_save = copy.deepcopy(self._config)
+            
+            # Strip sensitive data
+            self._strip_sensitive_data(config_to_save, "", secret_store)
+            
+            with open(self.config_file, "w", encoding="utf-8") as f:
+                yaml.dump(config_to_save, f, default_flow_style=False, allow_unicode=True)
+        except Exception as e:
+            logger.error(f"Failed to save config: {e}")
 
     def get(self, key: str, default: Any = None) -> Any:
         """Get a configuration value using dot notation.
@@ -106,16 +135,45 @@ class ConfigStore:
             key: Key in dot notation
             value: Value to set
         """
-        keys = key.split(".")
-        config = self._config
+        # Check if sensitive
+        try:
+            from agent.services.secret_store import get_secret_store
+            secret_store = get_secret_store()
+            
+            if secret_store.is_sensitive(key):
+                # Save to SecretStore ONLY
+                secret_store.set(key, value)
+                
+                # Update in-memory config so app sees it immediately
+                self._update_in_memory(key, value)
+                
+                # Trigger save to ensure it is REMOVED from YAML if it was there
+                self.save()
+                
+                self._publish_config_change(key, value)
+                return
+        except Exception as e:
+            logger.error(f"Error handling sensitive config '{key}': {e}")
+            # Fallback to normal set if SecretStore fails? 
+            # Ideally we should fail or fallback. Let's fallback for robustness.
 
-        for k in keys[:-1]:
-            if k not in config:
-                config[k] = {}
-            config = config[k]
-
-        config[keys[-1]] = value
+        self._update_in_memory(key, value)
         self.save()
+
+        # Publish config change event
+        self._publish_config_change(key, value)
+
+    def _publish_config_change(self, key: str, value: Any) -> None:
+        """Publish config change event to EventBus."""
+        try:
+            from agent.services.event_bus import Event, get_event_bus
+            bus = get_event_bus()
+            asyncio.create_task(bus.publish(Event(
+                type="config-change",
+                data={"key": key, "value": value}
+            )))
+        except Exception:
+            pass  # EventBus failure should not break config save
 
     def get_all(self) -> Dict[str, Any]:
         """Get entire configuration.
@@ -155,9 +213,38 @@ class ConfigStore:
 
         return result
 
+    def _update_in_memory(self, key: str, value: Any) -> None:
+        """Update value in in-memory config dictionary."""
+        keys = key.split(".")
+        config = self._config
 
-# Singleton instance
-_config_store: Optional[ConfigStore] = None
+        for k in keys[:-1]:
+            if k not in config:
+                config[k] = {}
+                # If we encounter a non-dict where we need a dict, we overwrite it?
+                # Or if it's strictly typed? ConfigStore is loose.
+                if not isinstance(config[k], dict):
+                     config[k] = {}
+            config = config[k]
+
+        config[keys[-1]] = value
+
+    def _strip_sensitive_data(self, config: Dict, current_path: str, secret_store) -> None:
+        """Recursively strip sensitive data from config dictionary."""
+        keys_to_remove = []
+        for key, value in config.items():
+            full_key = f"{current_path}.{key}" if current_path else key
+            
+            if secret_store.is_sensitive(full_key):
+                keys_to_remove.append(key)
+            elif isinstance(value, dict):
+                self._strip_sensitive_data(value, full_key, secret_store)
+                
+        for key in keys_to_remove:
+            del config[key]
+
+
+# ── Singleton (via ServiceRegistry) ──────────────────────────
 
 
 def get_config_store() -> ConfigStore:
@@ -166,7 +253,5 @@ def get_config_store() -> ConfigStore:
     Returns:
         ConfigStore instance
     """
-    global _config_store
-    if _config_store is None:
-        _config_store = ConfigStore()
-    return _config_store
+    from agent.services.registry import ServiceRegistry
+    return ServiceRegistry.get(ConfigStore)

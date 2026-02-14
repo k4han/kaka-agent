@@ -282,8 +282,7 @@ class BotManager:
             self._bots[name].message_count += 1
 
 
-# Singleton instance
-_bot_manager: Optional[BotManager] = None
+# ── Singleton (via ServiceRegistry) ──────────────────────────
 
 
 def get_bot_manager() -> BotManager:
@@ -292,7 +291,5 @@ def get_bot_manager() -> BotManager:
     Returns:
         BotManager instance
     """
-    global _bot_manager
-    if _bot_manager is None:
-        _bot_manager = BotManager()
-    return _bot_manager
+    from agent.services.registry import ServiceRegistry
+    return ServiceRegistry.get(BotManager)

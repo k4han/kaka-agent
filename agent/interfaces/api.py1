@@ -37,15 +37,24 @@ class APIAgent(BaseInterface):
         Returns:
             dict với response và thread_id
         """
-        if thread_id:
-            self.set_thread(thread_id)
-
-        result = self.invoke(message)
+        # Thread-safe: tạo config local thay vì mutate self.thread_id
+        tid = thread_id or str(uuid4())
+        config = {
+            "configurable": {"thread_id": tid},
+            "recursion_limit": self.recursion_limit,
+        }
+        result = self.agent.invoke(
+            {
+                "messages": [HumanMessage(content=message)],
+                "working_dir": self.working_dir,
+            },
+            config=config,
+        )
         response = result["messages"][-1].content
 
         return {
             "response": response,
-            "thread_id": self.thread_id,
+            "thread_id": tid,
         }
 
     def run(self):

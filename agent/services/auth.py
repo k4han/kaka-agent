@@ -4,7 +4,7 @@ Single-admin model:
 - Mật khẩu mặc định: admin
 - Bắt buộc đổi mật khẩu lần đầu đăng nhập
 - JWT token lưu trong HttpOnly cookie
-- Password hash + JWT secret lưu trong ConfigStore (config.yaml)
+- Password hash + JWT secret lưu trong SecretStore (sqlite)
 """
 
 import logging
@@ -15,9 +15,8 @@ from typing import Optional
 import bcrypt as _bcrypt
 import jwt
 
-from agent.services.config_store import get_config_store
-
 from agent.config import settings
+from agent.services.secret_store import get_secret_store
 
 logger = logging.getLogger(__name__)
 
@@ -29,13 +28,14 @@ logger = logging.getLogger(__name__)
 class AuthService:
     """Quản lý xác thực dashboard.
 
-    - Password hash lưu tại ``auth.password_hash`` trong ConfigStore
+    - Password hash lưu tại ``auth.password_hash`` trong SecretStore
     - JWT secret tại ``auth.jwt_secret``
     - Trạng thái first-login tại ``auth.first_login``
     """
 
     def __init__(self):
-        self._config = get_config_store()
+        self._secrets = get_secret_store()
+        self._secrets.start()  # Run migration if needed
         self._ensure_defaults()
 
         # Rate limiting — in-memory
@@ -46,28 +46,28 @@ class AuthService:
 
     def _ensure_defaults(self) -> None:
         """Khởi tạo auth config nếu chưa có."""
-        if not self._config.get("auth.password_hash"):
+        if not self._secrets.get("auth.password_hash"):
             # Hash mật khẩu mặc định "admin"
-            self._config.set(
+            self._secrets.set(
                 "auth.password_hash",
                 _bcrypt.hashpw(b"admin", _bcrypt.gensalt()).decode(),
             )
-            self._config.set("auth.first_login", True)
+            self._secrets.set("auth.first_login", True)
             logger.info("Auth initialized with default password")
 
-        if not self._config.get("auth.jwt_secret"):
-            self._config.set("auth.jwt_secret", secrets.token_hex(32))
+        if not self._secrets.get("auth.jwt_secret"):
+            self._secrets.set("auth.jwt_secret", secrets.token_hex(32))
 
     # ── Properties ───────────────────────────────────────────
 
     @property
     def must_change_password(self) -> bool:
         """Trả về True nếu admin chưa đổi mật khẩu mặc định."""
-        return bool(self._config.get("auth.first_login", True))
+        return bool(self._secrets.get("auth.first_login", True))
 
     @property
     def _jwt_secret(self) -> str:
-        return self._config.get("auth.jwt_secret", "")
+        return self._secrets.get("auth.jwt_secret", "")
 
     # ── Rate Limiting ────────────────────────────────────────
 
@@ -103,7 +103,7 @@ class AuthService:
 
     def verify_password(self, password: str) -> bool:
         """Kiểm tra mật khẩu."""
-        stored_hash = self._config.get("auth.password_hash", "")
+        stored_hash = self._secrets.get("auth.password_hash", "")
         if not stored_hash:
             return False
         return _bcrypt.checkpw(
@@ -115,14 +115,17 @@ class AuthService:
         if not self.verify_password(old_password):
             return False
 
-        if len(new_password) < 4:
+        if len(new_password) < settings.auth.password_min_length:
             return False
 
         new_hash = _bcrypt.hashpw(
             new_password.encode(), _bcrypt.gensalt()
         ).decode()
-        self._config.set("auth.password_hash", new_hash)
-        self._config.set("auth.first_login", False)
+        new_hash = _bcrypt.hashpw(
+            new_password.encode(), _bcrypt.gensalt()
+        ).decode()
+        self._secrets.set("auth.password_hash", new_hash)
+        self._secrets.set("auth.first_login", False)
         logger.info("Admin password changed")
         return True
 
@@ -180,14 +183,10 @@ class AuthService:
         }
 
 
-# ── Singleton ────────────────────────────────────────────────
-
-_auth_service: Optional[AuthService] = None
+# ── Singleton (via ServiceRegistry) ──────────────────────────
 
 
 def get_auth_service() -> AuthService:
     """Lấy singleton AuthService instance."""
-    global _auth_service
-    if _auth_service is None:
-        _auth_service = AuthService()
-    return _auth_service
+    from agent.services.registry import ServiceRegistry
+    return ServiceRegistry.get(AuthService)

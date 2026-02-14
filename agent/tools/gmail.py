@@ -4,7 +4,7 @@ import base64
 import logging
 import os
 import pickle
-from typing import List, Optional
+from typing import List
 
 from google.auth.transport.requests import Request
 from google_auth_oauthlib.flow import InstalledAppFlow
@@ -53,7 +53,7 @@ class GmailToolkit:
                 print("Lauching local server for authentication...")
                 print("If a browser does not open, please check the output for a URL.")
                 creds = flow.run_local_server(port=0)
-            
+
             # Save the credentials for the next run
             with open(settings.gmail.token_path, "wb") as token:
                 pickle.dump(creds, token)
@@ -99,7 +99,7 @@ class GmailToolkit:
                     (h["value"] for h in headers if h["name"] == "From"), "(Unknown)"
                 )
                 snippet = msg_detail.get("snippet", "")
-                
+
                 output.append(
                     f"ID: {msg['id']}\nFrom: {sender}\nSubject: {subject}\nSnippet: {snippet}\n---"
                 )
@@ -146,7 +146,7 @@ class GmailToolkit:
 
             if not body:
                 body = "(No readable text content found)"
-            
+
             headers = payload.get("headers", [])
             subject = next(
                 (h["value"] for h in headers if h["name"] == "Subject"), "(No Subject)"

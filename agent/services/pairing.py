@@ -7,7 +7,7 @@ Flow:
 4. Chỉ paired users mới được tương tác với bot (nếu có ít nhất 1 paired user)
 
 Pair codes lưu in-memory (mất khi restart — chấp nhận được).
-Paired users lưu persistent trong config.yaml.
+Paired users lưu persistent trong SecretStore (sqlite).
 """
 
 import logging
@@ -16,14 +16,10 @@ import time
 from dataclasses import dataclass, field
 from typing import Optional
 
-from agent.services.config_store import get_config_store
+from agent.config import settings
+from agent.services.secret_store import get_secret_store
 
 logger = logging.getLogger(__name__)
-
-# ── Constants ────────────────────────────────────────────────
-
-CODE_LENGTH = 6
-CODE_TTL_SECONDS = 300  # 5 phút
 
 
 @dataclass
@@ -36,23 +32,25 @@ class PairCode:
 
     @property
     def is_expired(self) -> bool:
-        return time.time() - self.created_at > CODE_TTL_SECONDS
+        return time.time() - self.created_at > settings.pairing.code_ttl_seconds
 
     @property
     def remaining_seconds(self) -> int:
-        remaining = CODE_TTL_SECONDS - (time.time() - self.created_at)
+        remaining = settings.pairing.code_ttl_seconds - (
+            time.time() - self.created_at
+        )
         return max(0, int(remaining))
 
 
 class PairingService:
     """Quản lý pairing giữa dashboard và các kênh liên lạc.
 
-    Paired users lưu tại ``paired_channels.{channel}`` trong ConfigStore.
+    Paired users lưu tại ``paired_channels.{channel}`` trong SecretStore.
     Format: list of ``{"chat_id": "...", "username": "...", "paired_at": "..."}``
     """
 
     def __init__(self):
-        self._config = get_config_store()
+        self._secrets = get_secret_store()
         # Active pair codes: {channel: PairCode}
         self._active_codes: dict[str, PairCode] = {}
 
@@ -70,14 +68,19 @@ class PairingService:
         # Xóa code cũ cho channel này
         self._cleanup_expired()
 
-        code = "".join([str(random.randint(0, 9)) for _ in range(CODE_LENGTH)])
+        code = "".join(
+            [
+                str(random.randint(0, 9))
+                for _ in range(settings.pairing.code_length)
+            ]
+        )
         pair_code = PairCode(code=code, channel=channel)
         self._active_codes[channel] = pair_code
 
         logger.info("Pair code generated for channel=%s", channel)
         return {
             "code": code,
-            "expires_in": CODE_TTL_SECONDS,
+            "expires_in": settings.pairing.code_ttl_seconds,
             "channel": channel,
         }
 
@@ -127,7 +130,7 @@ class PairingService:
 
     def get_paired_users(self, channel: str) -> list[dict]:
         """Lấy danh sách users đã pair cho channel."""
-        users = self._config.get(f"paired_channels.{channel}", [])
+        users = self._secrets.get(f"paired_channels.{channel}", [])
         if not isinstance(users, list):
             return []
         return users
@@ -154,7 +157,10 @@ class PairingService:
         if len(users) == original_len:
             return False
 
-        self._config.set(f"paired_channels.{channel}", users)
+        if len(users) == original_len:
+            return False
+
+        self._secrets.set(f"paired_channels.{channel}", users)
         logger.info("User unpaired: channel=%s chat_id=%s", channel, chat_id)
         return True
 
@@ -183,7 +189,7 @@ class PairingService:
             if str(u.get("chat_id")) == str(chat_id):
                 u["username"] = username
                 u["paired_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-                self._config.set(f"paired_channels.{channel}", users)
+                self._secrets.set(f"paired_channels.{channel}", users)
                 return
 
         # Thêm mới
@@ -194,23 +200,21 @@ class PairingService:
                 "paired_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
             }
         )
-        self._config.set(f"paired_channels.{channel}", users)
+        self._secrets.set(f"paired_channels.{channel}", users)
 
     def _cleanup_expired(self) -> None:
         """Xóa các code đã hết hạn."""
-        expired = [ch for ch, pc in self._active_codes.items() if pc.is_expired]
+        expired = [
+            ch for ch, pc in self._active_codes.items() if pc.is_expired
+        ]
         for ch in expired:
             del self._active_codes[ch]
 
 
-# ── Singleton ────────────────────────────────────────────────
-
-_pairing_service: Optional[PairingService] = None
+# ── Singleton (via ServiceRegistry) ──────────────────────────
 
 
 def get_pairing_service() -> PairingService:
     """Lấy singleton PairingService instance."""
-    global _pairing_service
-    if _pairing_service is None:
-        _pairing_service = PairingService()
-    return _pairing_service
+    from agent.services.registry import ServiceRegistry
+    return ServiceRegistry.get(PairingService)

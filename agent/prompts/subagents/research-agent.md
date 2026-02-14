@@ -5,9 +5,9 @@ description: "Used to research more in depth questions"
 # model: "claude-sonnet-4-5-20250929"  # Override default model
 tools:
   - "web"
-parameters:
-  temperature: 0.7
-  max_tokens: 4000
+# parameters:
+#   temperature: 0.7
+#   max_tokens: 4000
 ---
 
 # System Prompt

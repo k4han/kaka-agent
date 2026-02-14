@@ -49,10 +49,19 @@ class BaseMessengerBot(ABC):
             working_dir: Working directory for file operations
             recursion_limit: Max recursion for agent
         """
-        self.provider = provider or settings.default_provider
-        self.model = model
+        from agent.services.config_store import get_config_store
+
+        config_store = get_config_store()
+        # Đọc provider từ ConfigStore nếu không được truyền vào
+        # ConfigStore lưu config từ dashboard, cho phép dynamic update
+        # Model sẽ được resolve trong factory.create_llm() dựa trên provider
+        resolved_provider = provider or config_store.get("agent.default_provider") or settings.default_provider
+
+        self.provider = resolved_provider
+        self.model = model  # Model sẽ được set tự động bởi LLM factory
         self.working_dir = working_dir
         self.recursion_limit = recursion_limit or settings.recursion_limit
+        self._config_store = config_store
 
         # Create shared agent
         self._agent = create_agent(
@@ -308,6 +317,78 @@ class BaseMessengerBot(ABC):
             message: Message to send
         """
         await self._send_message(chat_id, message)
+
+    async def check_pairing(self, user_id: str, platform: str) -> bool:
+        """Kiểm tra user có được phép tương tác không (đã pair với dashboard).
+
+        Args:
+            user_id: ID user trên nền tảng
+            platform: Tên nền tảng ("telegram", "discord")
+
+        Returns:
+            True nếu đã pair, False nếu chưa
+        """
+        try:
+            from agent.services.pairing import get_pairing_service
+
+            pairing = get_pairing_service()
+            return pairing.is_paired(platform, user_id)
+        except Exception as e:
+            logger.error("Failed to check pairing status: %s", e)
+            return False
+
+    async def handle_pair_command(
+        self, code: str, platform: str, user_id: str, username: str
+    ) -> bool:
+        """Xử lý lệnh /pair.
+
+        Args:
+            code: Mã pair 6 số
+            platform: Tên nền tảng
+            user_id: ID user
+            username: Username hiển thị
+
+        Returns:
+            True nếu pair thành công
+        """
+        try:
+            from agent.services.pairing import get_pairing_service
+
+            pairing = get_pairing_service()
+            success = pairing.verify_code(code, platform, user_id, username)
+
+            if success:
+                await self.publish_audit_event(
+                    "user_paired",
+                    platform=platform,
+                    chat_id=user_id,
+                    username=username,
+                )
+            return success
+        except Exception as e:
+            logger.error("Failed to handle pair command: %s", e)
+            return False
+
+    async def publish_audit_event(
+        self, action: str, **data
+    ) -> None:
+        """Publish audit event tới EventBus.
+
+        Args:
+            action: Tên hành động (e.g. "user_paired")
+            **data: Dữ liệu kèm theo
+        """
+        try:
+            from agent.services.event_bus import Event, get_event_bus
+
+            event_bus = get_event_bus()
+            await event_bus.publish(
+                Event(
+                    type="audit", data={"action": action, **data}
+                )
+            )
+        except Exception as e:
+            logger.warning("Failed to publish audit event: %s", e)
 
     def _register_scheduler_notifier(self) -> None:
         """Register bot với SchedulerService làm notification callback.
