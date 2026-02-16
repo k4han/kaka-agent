@@ -21,7 +21,7 @@ def _build_default_config() -> Dict[str, Any]:
 
     return {
         "agent": {
-            "default_provider": settings.default_provider,
+
             "default_model": settings.default_model,
             "recursion_limit": settings.recursion_limit,
         },

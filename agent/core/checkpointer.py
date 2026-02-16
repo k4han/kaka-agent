@@ -232,9 +232,10 @@ class HybridPostgresSaver(BaseCheckpointSaver):
     def __init__(self, uri: str):
         super().__init__()
         self._uri = uri
-        # Sync init
+        # Sync init — prepare_threshold=None disable hoàn toàn prepared statements
+        # (prepare_threshold=0 sẽ prepare TẤT CẢ queries → gây DuplicatePreparedStatement)
         from psycopg import connect
-        self._sync_conn = connect(uri, autocommit=True)
+        self._sync_conn = connect(uri, autocommit=True, prepare_threshold=None)
 
         from langgraph.checkpoint.postgres import PostgresSaver
         self._sync = PostgresSaver(self._sync_conn)
@@ -251,15 +252,23 @@ class HybridPostgresSaver(BaseCheckpointSaver):
 
         current_loop = asyncio.get_running_loop()
         if self._async is None or self._async_loop is not current_loop:
+            # Close old pool nếu đang recreate do event loop thay đổi
+            if self._async_pool is not None:
+                try:
+                    await self._async_pool.close()
+                except Exception:
+                    pass
+                self._async = None
+                self._async_pool = None
+
             from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
             from psycopg_pool import AsyncConnectionPool
 
-            # Dùng pool cho async để quản lý connection tốt hơn
-            # prepare_threshold=0: disable prepared statements để tránh
-            # DuplicatePreparedStatement khi connection pool reuse connections
+            # prepare_threshold=None: disable hoàn toàn prepared statements
+            # Tránh DuplicatePreparedStatement khi pool reuse connections
             self._async_pool = AsyncConnectionPool(
                 self._uri, open=False,
-                kwargs={"autocommit": True, "prepare_threshold": 0},
+                kwargs={"autocommit": True, "prepare_threshold": None},
             )
             await self._async_pool.open()
 

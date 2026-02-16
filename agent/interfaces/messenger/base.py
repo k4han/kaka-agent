@@ -55,7 +55,14 @@ class BaseMessengerBot(ABC):
         # Đọc provider từ ConfigStore nếu không được truyền vào
         # ConfigStore lưu config từ dashboard, cho phép dynamic update
         # Model sẽ được resolve trong factory.create_llm() dựa trên provider
-        resolved_provider = provider or config_store.get("agent.default_provider") or settings.default_provider
+        # Note: default_provider đã deprecated, ta ưu tiên resolve từ model string
+        
+        # Nếu model chưa có, lấy default model từ config store
+        if not model:
+            model = config_store.get("agent.default_model") or settings.default_model
+        
+        # Provider có thể None tại đây, create_llm sẽ tự extract từ model
+        resolved_provider = provider 
 
         self.provider = resolved_provider
         self.model = model  # Model sẽ được set tự động bởi LLM factory

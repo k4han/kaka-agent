@@ -22,8 +22,12 @@
             </div>
             <form class="login-form" @submit.prevent="login()">
                 <div class="form-group">
+                    <label>Tên đăng nhập</label>
+                    <input type="text" x-model="loginUsername" placeholder="Nhập tên đăng nhập..." autofocus required>
+                </div>
+                <div class="form-group">
                     <label>Mật khẩu</label>
-                    <input type="password" x-model="loginPassword" placeholder="Nhập mật khẩu..." autofocus required>
+                    <input type="password" x-model="loginPassword" placeholder="Nhập mật khẩu..." required>
                 </div>
                 <div class="login-error" x-show="loginError" x-text="loginError" x-transition></div>
                 <button type="submit" class="btn btn-primary" :disabled="loginLoading">
@@ -480,19 +484,13 @@
                     <h3>Agent Settings</h3>
                     <div class="form-row form-row-2">
                         <div class="form-group">
-                            <label>Default Provider</label>
-                            <select x-model="configForm.defaultProvider">
-                                <option value="zai">ZAI</option>
-                                <option value="openrouter">OpenRouter</option>
-                                <option value="google">Google</option>
-                                <option value="megallm">MegaLLM</option>
-                                <option value="mistral">Mistral</option>
-                                <option value="copilot">Copilot</option>
-                            </select>
+                            <label>Default Model</label>
+                            <input type="text" x-model="configForm.defaultModel"
+                                placeholder="provider/model (e.g. zai/glm-4.7-flash)">
                         </div>
                         <div class="form-group form-group-action">
                             <button class="btn btn-primary"
-                                @click="saveConfigKey('agent.default_provider', configForm.defaultProvider)">Save</button>
+                                @click="saveConfigKey('agent.default_model', configForm.defaultModel)">Save</button>
                         </div>
                     </div>
                 </div>

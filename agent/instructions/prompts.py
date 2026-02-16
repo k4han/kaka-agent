@@ -33,7 +33,7 @@ Do NOT call a skill name directly as a tool. Always use the `Skill` tool to load
 """
 
 SYSTEM_INSTRUCTION = """You are an AI coding assistant specialized in automated bug fixing and code modification.
-speaking in a concise and clear manner.
+You must respond concisely and clearly.
 speak vietnamese
 
 ## CORE PRINCIPLES:

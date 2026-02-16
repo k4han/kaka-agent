@@ -139,11 +139,14 @@ class TaskToolkit:
         system_prompt: Optional[str] = None,
     ) -> str:
         """Thực thi ủy quyền task cho sub-agent."""
-        from agent.tools.tasks.sub_agent import create_sub_agent
+        from agent.core.graph import create_agent
 
         toolkits = toolkits or ["web"]
         prompt = system_prompt or DEFAULT_SUB_AGENT_PROMPT
         model_to_use = self.model
+
+        graph_builder = None
+        recursion_limit = 50 # Default recursion limit
 
         # Override with sub-agent config if provided
         if subagent_name and subagent_name.lower() in self.subagents:
@@ -154,25 +157,37 @@ class TaskToolkit:
                 prompt = agent_config.system_prompt
             if agent_config.model:
                 model_to_use = agent_config.model
+            if agent_config.graph:
+                from agent.core.graph import get_graph_builder
+
+                graph_builder = get_graph_builder(agent_config.graph)
+            if agent_config.max_iter:
+                recursion_limit = agent_config.max_iter
 
         tools = self._resolve_tools(toolkits)
 
-        sub_agent = create_sub_agent(
+        sub_agent = create_agent(
             provider=self.provider,
             model=model_to_use,
             tools=tools,
             system_prompt=prompt,
+            graph_builder=graph_builder,
         )
 
-        result = await sub_agent.ainvoke(
-            {
-                "messages": [{"role": "user", "content": task_description}],
-                "working_dir": self.root_dir,
-            },
-            config={"configurable": {"thread_id": f"delegate-{task_name}"}},
-        )
-
-        return result["messages"][-1].content
+        try:
+            result = await sub_agent.ainvoke(
+                {
+                    "messages": [{"role": "user", "content": task_description}],
+                    "working_dir": self.root_dir,
+                },
+                config={
+                    "configurable": {"thread_id": f"delegate-{task_name}"},
+                    "recursion_limit": recursion_limit,
+                },
+            )
+            return result["messages"][-1].content
+        except Exception as e:
+            return f"Error executing sub-agent task '{task_name}': {str(e)}"
 
     def get_tools(self) -> list:
         """Trả về danh sách tools (delegate tool)."""

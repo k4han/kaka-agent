@@ -15,6 +15,9 @@ class SubAgentConfig(BaseModel):
     tools: List[str] = Field(default_factory=list, description="List of toolkits/tools to enable")
     model: Optional[str] = Field(default=None, description="Specific model to use")
 
+    graph: Optional[str] = Field(default=None, description="Specific graph builder to use")
+    max_iter: Optional[int] = Field(default=None, description="Maximum number of iterations")
+
     # Optional parameters from frontmatter
     parameters: dict = Field(default_factory=dict, description="Additional parameters like temperature")
 
@@ -37,6 +40,8 @@ def load_sub_agent_from_file(file_path: str) -> SubAgentConfig:
                 description=config.get("description"),
                 tools=config.get("tools", []),
                 model=config.get("model"),
+                graph=config.get("graph"),
+                max_iter=config.get("max_iter"),
                 parameters=config.get("parameters", {}),
                 system_prompt=body
             )
@@ -44,8 +49,13 @@ def load_sub_agent_from_file(file_path: str) -> SubAgentConfig:
     raise ValueError(f"Invalid sub-agent file format: {file_path}")
 
 
-def load_all_sub_agents(directory: str = "agent/prompts/subagents") -> List[SubAgentConfig]:
+def load_all_sub_agents(directory: str = None) -> List[SubAgentConfig]:
     """Loads all sub-agent definitions from a directory."""
+    if directory is None:
+        # Default to ../../prompts/subagents relative to this file
+        current_dir = os.path.dirname(os.path.abspath(__file__))
+        directory = os.path.join(current_dir, "..", "..", "prompts", "subagents")
+
     configs = []
     # Support both .md and .markdown
     files = glob.glob(os.path.join(directory, "*.md")) + glob.glob(os.path.join(directory, "*.markdown"))

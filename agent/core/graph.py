@@ -1,4 +1,4 @@
-from typing import Callable, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, START, StateGraph
@@ -134,6 +134,34 @@ def default_graph_builder(
     return builder.compile(checkpointer=checkpointer)
 
 
+GRAPH_BUILDERS: Dict[str, GraphBuilder] = {
+    "default": default_graph_builder,
+}
+
+
+def get_graph_builder(name: Optional[str] = None) -> GraphBuilder:
+    """Retrieve a graph builder by name.
+
+    Args:
+        name: Name of the graph builder. If None, returns default_graph_builder.
+
+    Returns:
+        GraphBuilder function.
+    """
+    if not name:
+        return default_graph_builder
+
+    if name not in GRAPH_BUILDERS:
+        # Fallback to default or raise error?
+        # For now, let's fallback to default with a warning, or maybe just default.
+        # But explicit configuration usually implies strictness.
+        # Let's return default for robustness, but maybe log a warning if we had a logger.
+        print(f"Warning: Graph builder '{name}' not found. Using default.")
+        return default_graph_builder
+
+    return GRAPH_BUILDERS[name]
+
+
 # def build_graph(
 #     provider: Optional[str] = None,
 #     model: Optional[str] = None,
@@ -185,7 +213,7 @@ def create_agent(
 
     Args:
         provider: Nhà cung cấp LLM (zai, openrouter, megallm, google)
-        model: Tên model cụ thể
+        model: Tên model cụ thể (có thể là format "provider/model")
         tools: Danh sách tools tùy chỉnh. Nếu None sẽ dùng default tools
             (chỉ khi dùng default_graph_builder)
         root_dir: Thư mục gốc cho file management tools

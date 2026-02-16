@@ -32,7 +32,7 @@ async def auth_status(session_token: Optional[str] = Cookie(None)):
 async def login(request: LoginRequest, response: Response):
     """Login with password. Sets HttpOnly session cookie."""
     auth = get_auth_service()
-    result = auth.login(request.password)
+    result = auth.login(request.username, request.password)
 
     if not result["ok"]:
         event_bus = get_event_bus()

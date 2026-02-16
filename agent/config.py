@@ -129,8 +129,7 @@ class Settings(BaseSettings):
     nvidia_api_key: Optional[str] = None
 
     # Default settings
-    default_model: str = "glm-4.7-flash"
-    default_provider: str = "zai"
+    default_model: str = "zai/glm-4.7-flash"
     recursion_limit: int = 100
 
     # Persistence / Checkpointer

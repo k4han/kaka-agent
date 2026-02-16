@@ -274,7 +274,10 @@ class PostgresTaskStorage(TaskStorage):
         if AsyncConnectionPool is None:
             raise ImportError("psycopg-pool not installed. Run: uv add \"psycopg[binary]\" psycopg-pool")
 
-        self._pool = AsyncConnectionPool(self._uri, open=False, kwargs={"row_factory": dict_row})
+        self._pool = AsyncConnectionPool(
+            self._uri, open=False,
+            kwargs={"row_factory": dict_row, "prepare_threshold": None},
+        )
         await self._pool.open()
 
         async with self._pool.connection() as conn:

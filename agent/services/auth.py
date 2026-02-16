@@ -152,7 +152,7 @@ class AuthService:
 
     # ── Login Flow ───────────────────────────────────────────
 
-    def login(self, password: str) -> dict:
+    def login(self, username: str, password: str) -> dict:
         """Xử lý login. Trả về dict với status và token nếu thành công.
 
         Returns:
@@ -169,8 +169,12 @@ class AuthService:
 
         self._record_attempt()
 
+        # TODO: Sau này mở rộng check username từ DB
+        if username != "admin":
+             return {"ok": False, "error": "Tên đăng nhập hoặc mật khẩu không đúng"}
+
         if not self.verify_password(password):
-            return {"ok": False, "error": "Mật khẩu không đúng"}
+            return {"ok": False, "error": "Tên đăng nhập hoặc mật khẩu không đúng"}
 
         # Xóa attempts khi login thành công
         self._login_attempts.clear()

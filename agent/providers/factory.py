@@ -12,12 +12,40 @@ def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
 
     Args:
         provider: Nhà cung cấp LLM (zai, openrouter, megallm, google)
-        model: Tên model cụ thể
+        model: Tên model cụ thể (có thể là format "provider/model")
 
     Returns:
         LLM instance
     """
-    provider = provider or settings.default_provider
+    # 1. Resolve model & provider from inputs
+    model = model or settings.default_model
+
+    # Nếu model có dạng "provider/model_name", extract provider
+    if model and "/" in model:
+        extracted_provider, extracted_model = model.split("/", 1)
+        # Nếu provider không được truyền explicit, dùng cái extract được
+        if not provider:
+            provider = extracted_provider
+            model = extracted_model
+        else:
+            # Nếu đã có provider explicit, chỉ lấy model name (hoặc giữ nguyên nếu user cố tình)
+            # Ở đây ta ưu tiên input provider, và dùng model name đã tách
+            model = extracted_model
+
+    # 2. Fallback provider nếu vẫn None (trường hợp model string không có layout provider/)
+    # Lưu ý: settings.default_provider đã bị xóa, nên ta kỳ vọng model string phải chuẩn
+    # hoặc caller phải truyền provider.
+    if not provider:
+         # Thử lấy từ default_model settings nếu nó có format chuẩn
+         default_parts = settings.default_model.split("/", 1)
+         if len(default_parts) == 2:
+             provider = default_parts[0]
+             # Chỉ dùng default provider, còn model vẫn giữ nguyên giá trị đã resolve ở trên
+             # (trừ khi model là None thì đã gán bằng settings.default_model rồi)
+
+    if not provider:
+        raise ValueError("Không xác định được provider. Vui lòng config 'provider/model' hoặc truyền tham số provider.")
+
 
     # Default factory cho OpenAI-compatible providers
     def _openai_factory(m, c):
@@ -82,6 +110,7 @@ def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
                         f"Các provider hợp lệ: {list(providers_config.keys())}")
 
     config = providers_config[provider]
+    # Nếu model vẫn None sau mọi nỗ lực (không thể vì settings.default_model), lấy default của provider
     model_name = model or config["default_model"]
 
     # Dùng factory riêng nếu provider có, ngược lại dùng OpenAI default

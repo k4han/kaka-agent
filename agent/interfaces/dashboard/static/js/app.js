@@ -46,6 +46,7 @@ function dashboard() {
         // ── Auth State ──
         authenticated: false,
         mustChangePassword: false,
+        loginUsername: 'admin',
         loginPassword: '',
         loginError: '',
         loginLoading: false,
@@ -96,7 +97,8 @@ function dashboard() {
         configForm: {
             telegramToken: '',
             discordToken: '',
-            defaultProvider: 'zai',
+
+            defaultModel: '',
         },
 
         // ── Lifecycle ──
@@ -159,7 +161,10 @@ function dashboard() {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'same-origin',
-                    body: JSON.stringify({ password: this.loginPassword }),
+                    body: JSON.stringify({
+                        username: this.loginUsername,
+                        password: this.loginPassword
+                    }),
                 });
                 const data = await res.json();
                 if (res.ok && data.ok) {
@@ -476,8 +481,8 @@ function dashboard() {
         async loadConfig() {
             try {
                 const config = await api('/api/config');
-                const provider = config?.agent?.default_provider;
-                if (provider) this.configForm.defaultProvider = provider;
+                const model = config?.agent?.default_model;
+                if (model) this.configForm.defaultModel = model;
 
                 // Load bot tokens
                 const telegramToken = config?.bots?.telegram?.token;
