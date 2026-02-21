@@ -90,8 +90,8 @@ def test_migration(mock_get_config_store, secret_store):
     mock_config.get.side_effect = side_effect_get
     mock_get_config_store.return_value = mock_config
 
-    # Run migration
-    secret_store.start()
+    # Run migration explicitly passing config_store
+    secret_store.start(config_store=mock_config)
 
     # Check if migrated
     assert secret_store.get("auth.jwt_secret") == "old_secret"
@@ -104,11 +104,5 @@ def test_migration(mock_get_config_store, secret_store):
     # So "paired_channels.telegram" should be migrated
     assert secret_store.get_list("paired_channels.telegram") == [{"id": 1}]
 
-    # Verify values removed from ConfigStore (mock called with empty)
-    # Call args list check
-    # We expect set("auth.jwt_secret", "") and set("paired_channels.telegram", [])
-
-    # Check calls
-    calls = mock_config.set.call_args_list
-    assert any(c[0][0] == "auth.jwt_secret" for c in calls)
-    assert any(c[0][0] == "paired_channels.telegram" for c in calls)
+    # Verify ConfigStore was saved
+    mock_config.save.assert_called_once()

@@ -33,8 +33,8 @@ class AuthService:
     - Trạng thái first-login tại ``auth.first_login``
     """
 
-    def __init__(self):
-        self._secrets = get_secret_store()
+    def __init__(self, secret_store=None):
+        self._secrets = secret_store or get_secret_store()
         self._secrets.start()  # Run migration if needed
         self._ensure_defaults()
 

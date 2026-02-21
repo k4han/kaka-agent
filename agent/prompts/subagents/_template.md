@@ -3,7 +3,7 @@ name: <your-agent-name>
 description: <short description of what this agent does>
 # model: <optional-specific-model-name>
 graph: <optional-specific-graph-name> # override default graph
-max_iter: <optional-specific-max-iter> # override default max_iter
+# max_iter: 10 # override default max_iter
 tools:
   - "web"
   # - "file"

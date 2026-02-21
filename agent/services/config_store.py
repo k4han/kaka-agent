@@ -37,19 +37,21 @@ class ConfigStore:
     Default values are derived from agent.config.settings.
     """
 
-    def __init__(self, config_dir: Optional[str] = None):
+    def __init__(self, config_dir: Optional[str] = None, event_bus=None):
         """Initialize ConfigStore.
         
         Args:
             config_dir: Custom config directory. Defaults to ~/.kaka-agent/
+            event_bus: Optional EventBus instance for publishing changes
         """
         if config_dir:
             self.config_dir = Path(config_dir)
         else:
             self.config_dir = Path.home() / ".kaka-agent"
-
+            
         self.config_file = self.config_dir / "config.yaml"
         self._config: Dict[str, Any] = {}
+        self._event_bus = event_bus
         self._default_config = _build_default_config()
         self._ensure_config_exists()
         self.load()
@@ -166,8 +168,12 @@ class ConfigStore:
     def _publish_config_change(self, key: str, value: Any) -> None:
         """Publish config change event to EventBus."""
         try:
-            from agent.services.event_bus import Event, get_event_bus
-            bus = get_event_bus()
+            bus = self._event_bus
+            if bus is None:
+                from agent.services.event_bus import Event, get_event_bus
+                bus = get_event_bus()
+                
+            from agent.services.event_bus import Event
             asyncio.create_task(bus.publish(Event(
                 type="config-change",
                 data={"key": key, "value": value}

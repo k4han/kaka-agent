@@ -145,29 +145,13 @@ class HybridSqliteSaver(BaseCheckpointSaver):
 
     # ── Delete thread — xóa thật sự records khỏi DB ──
 
-    def delete_thread(self, thread_id: str) -> None:
-        """Xóa toàn bộ checkpoint data của một thread khỏi SQLite.
-
-        DELETE rows từ cả bảng checkpoints và writes, sau đó
-        chạy VACUUM để thu hồi dung lượng file.
-
-        Args:
-            thread_id: Thread identifier cần xóa.
-        """
-        self._conn.execute("DELETE FROM writes WHERE thread_id = ?", (thread_id,))
-        self._conn.execute(
-            "DELETE FROM checkpoints WHERE thread_id = ?", (thread_id,)
-        )
-        self._conn.commit()
-
     async def adelete_thread(self, thread_id: str) -> None:
-        """Async version — xóa toàn bộ checkpoint data của một thread.
+        """Xóa toàn bộ checkpoint data của một thread khỏi SQLite.
 
         Args:
             thread_id: Thread identifier cần xóa.
         """
         saver = await self._get_async()
-        # AsyncSqliteSaver wraps aiosqlite connection
         await saver.conn.execute(
             "DELETE FROM writes WHERE thread_id = ?", (thread_id,)
         )
@@ -175,10 +159,6 @@ class HybridSqliteSaver(BaseCheckpointSaver):
             "DELETE FROM checkpoints WHERE thread_id = ?", (thread_id,)
         )
         await saver.conn.commit()
-
-    def vacuum(self) -> None:
-        """Thu hồi dung lượng file SQLite sau khi xóa data."""
-        self._conn.execute("VACUUM")
 
     def wal_checkpoint(self) -> None:
         """Flush WAL file về main DB và truncate WAL.

@@ -25,27 +25,48 @@ def create_tool_node(tools_by_name: dict):
         """Performs the tool call — async, passes config to tools."""
         result = []
         for tool_call in state["messages"][-1].tool_calls:
-            tool_name = tool_call["name"]
-            tool = tools_by_name.get(tool_name)
+            try:
+                tool_name = tool_call["name"]
+                tool_id = tool_call.get("id")
+                
+                # Check for missing ID (should not happen with compliant LLMs)
+                if not tool_id:
+                     tool_id = "unknown_id"
 
-            if tool is None:
-                available = ", ".join(sorted(tools_by_name.keys()))
-                observation = (
-                    f"Error: Tool '{tool_name}' does not exist. "
-                    f"Available tools: [{available}]. "
-                    f"Please use one of the available tools or handle the task differently."
-                )
-            else:
-                try:
-                    observation = await tool.ainvoke(
-                        tool_call["args"], config=config
+                tool = tools_by_name.get(tool_name)
+
+                if tool is None:
+                    available = ", ".join(sorted(tools_by_name.keys()))
+                    observation = (
+                        f"Error: Tool '{tool_name}' does not exist. "
+                        f"Available tools: [{available}]. "
+                        f"Please use one of the available tools or handle the task differently."
                     )
-                except Exception as e:
-                    observation = f"Error executing tool '{tool_name}': {e}"
+                else:
+                    try:
+                        observation = await tool.ainvoke(
+                            tool_call["args"], config=config
+                        )
+                    except Exception as e:
+                        observation = f"Error executing tool '{tool_name}': {e}"
+                
+                # Ensure content is string
+                if not isinstance(observation, str):
+                    try:
+                        observation = str(observation)
+                    except Exception:
+                        observation = "Error: Output could not be converted to string."
 
-            result.append(
-                ToolMessage(content=observation, tool_call_id=tool_call["id"])
-            )
+                result.append(
+                    ToolMessage(content=observation, tool_call_id=tool_id)
+                )
+            except Exception as e:
+                # Critical fallback ensures we always return a message for every call
+                # to prevent "Not the same number of function calls and responses" error
+                tid = tool_call.get("id", "error_fallback_id") if isinstance(tool_call, dict) else "error_fallback_id"
+                result.append(
+                    ToolMessage(content=f"Critical system error processing tool: {e}", tool_call_id=tid)
+                )
         return {"messages": result}
 
     return tool_node

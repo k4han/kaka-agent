@@ -52,14 +52,15 @@ class BotManager:
         await manager.stop("telegram")
     """
 
-    def __init__(self):
+    def __init__(self, config_store=None, event_bus=None):
         """Initialize BotManager."""
         self._bots: Dict[str, BotInfo] = {}
         self._bot_instances: Dict[str, Any] = {}
         self._bot_factories: Dict[str, Callable] = {}
         self._bot_configs: Dict[str, Dict] = {}
         self._tasks: Dict[str, asyncio.Task] = {}
-        self._config_store = get_config_store()
+        self._config_store = config_store or get_config_store()
+        self._event_bus = event_bus
 
     def register(
         self,
@@ -77,14 +78,20 @@ class BotManager:
         self._bot_factories[name] = bot_factory
         self._bot_configs[name] = config
         self._bots[name] = BotInfo(name=name)
+        logger.info("Registered bot: %s", name)
 
     async def _publish_bot_event(self, name: str, action: str) -> None:
         """Publish bot status event to EventBus."""
         info = self._bots.get(name)
         if not info:
             return
-        try:
+        
+        bus = self._event_bus
+        if bus is None:
+            # Fallback for backward compatibility
             bus = get_event_bus()
+            
+        try:
             await bus.publish(
                 Event(
                     type="bot-status",

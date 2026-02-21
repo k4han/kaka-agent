@@ -49,8 +49,8 @@ class PairingService:
     Format: list of ``{"chat_id": "...", "username": "...", "paired_at": "..."}``
     """
 
-    def __init__(self):
-        self._secrets = get_secret_store()
+    def __init__(self, secret_store=None):
+        self._secrets = secret_store or get_secret_store()
         # Active pair codes: {channel: PairCode}
         self._active_codes: dict[str, PairCode] = {}
 

@@ -9,7 +9,7 @@ import logging
 import sqlite3
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from agent.config import settings
 from agent.services.config_store import get_config_store
@@ -46,13 +46,15 @@ class SecretStore:
             )
             conn.commit()
 
-    def start(self) -> None:
+    def start(self, config_store=None) -> None:
         """Analyze and migrate secrets from config.yaml if needed."""
-        self._migrate_from_config_store()
+        self._migrate_from_config_store(config_store)
 
-    def _migrate_from_config_store(self) -> None:
+    def _migrate_from_config_store(self, config_store=None) -> None:
         """Migrate sensitive data from ConfigStore (YAML) to SecretStore (SQLite)."""
-        config_store = get_config_store()
+        if config_store is None:
+            # Fallback for backward compatibility during tests
+            config_store = get_config_store()
 
         # List of sensitive keys to migrate
         sensitive_keys = [
@@ -146,17 +148,6 @@ class SecretStore:
             conn.execute("DELETE FROM secrets WHERE key = ?", (key,))
             conn.commit()
 
-    def get_list(self, key: str) -> List[Any]:
-        """Get list value (helper wrapper)."""
-        val = self.get(key, [])
-        if not isinstance(val, list):
-            return []
-        return val
-
-    def set_list(self, key: str, value: List[Any]) -> None:
-        """Set list value (helper wrapper)."""
-        self.set(key, value)
-
     def get_all(self) -> Dict[str, Any]:
         """Get all secrets as a dictionary.
         
@@ -186,36 +177,25 @@ class SecretStore:
         Returns:
             True if key is sensitive, False otherwise
         """
-        sensitive_patterns = [
+        # Full key matches
+        _SENSITIVE_KEYS = {
             "auth.jwt_secret",
             "auth.password_hash",
             "auth.first_login",
-            "token",
-            "password",
-            "secret",
-            "key",
-            "credentials",
-        ]
-
-        # Check specific full keys
-        if key in [
-            "auth.jwt_secret",
-            "auth.password_hash",
-            "auth.first_login"
-        ]:
+        }
+        if key in _SENSITIVE_KEYS:
             return True
 
-        # Check partial matches for generic terms
-        key_parts = key.lower().split('.')
-        last_part = key_parts[-1]
-
-        for pattern in sensitive_patterns:
-            if pattern in last_part or pattern == last_part:
-                return True
-
-        # Check paired_channels wildcard
+        # Prefix wildcard
         if key.startswith("paired_channels."):
             return True
+
+        # Partial matches on last segment
+        _SENSITIVE_TERMS = {"token", "password", "secret", "credentials"}
+        last_part = key.lower().rsplit(".", 1)[-1]
+        for term in _SENSITIVE_TERMS:
+            if term in last_part:
+                return True
 
         return False
 

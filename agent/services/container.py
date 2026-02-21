@@ -1,0 +1,55 @@
+"""Service Container — Điểm khởi tạo tập trung cho toàn bộ system services."""
+
+import logging
+from typing import Optional
+
+from agent.services.auth import AuthService
+from agent.services.bot_manager import BotManager
+from agent.services.config_store import ConfigStore
+from agent.services.event_bus import EventBus
+from agent.services.pairing import PairingService
+from agent.services.registry import ServiceRegistry
+from agent.services.scheduler import SchedulerService
+from agent.services.secret_store import SecretStore
+
+logger = logging.getLogger(__name__)
+
+
+def init_services(db_path: Optional[str] = None) -> None:
+    """Khởi tạo toàn bộ dependencies theo đúng thứ tự.
+    
+    Args:
+        db_path: Đường dẫn tuỳ chọn ghi đè db_path cho SchedulerStorage / SecretStore
+    """
+    if ServiceRegistry.has(EventBus):
+        logger.debug("Services already initialized. Skipping.")
+        return
+
+    logger.info("Initializing service container...")
+
+    # Layer 0: Core Services
+    event_bus = EventBus()
+    config_store = ConfigStore()
+    secret_store = SecretStore(db_path=db_path)
+
+    # Khởi chạy migration cho secret_store từ config_store (nếu cần)
+    secret_store.start(config_store=config_store)
+
+    # Layer 1: Services phụ thuộc Core
+    auth_service = AuthService(secret_store=secret_store)
+    pairing_service = PairingService(secret_store=secret_store)
+    bot_manager = BotManager(config_store=config_store, event_bus=event_bus)
+    
+    # Scheduler lazily tạo storage của nó dựa trên settings
+    scheduler = SchedulerService(db_path=db_path)
+
+    # Đăng ký instance vào Registry để dashboard/tools lấy qua get_xxx() wrapper
+    ServiceRegistry.register(EventBus, event_bus)
+    ServiceRegistry.register(ConfigStore, config_store)
+    ServiceRegistry.register(SecretStore, secret_store)
+    ServiceRegistry.register(AuthService, auth_service)
+    ServiceRegistry.register(PairingService, pairing_service)
+    ServiceRegistry.register(BotManager, bot_manager)
+    ServiceRegistry.register(SchedulerService, scheduler)
+
+    logger.info("Service container initialized successfully.")

@@ -39,7 +39,6 @@ class ServiceRegistry:
     """
 
     _instances: dict[type, Any] = {}
-    _factories: dict[type, Any] = {}
 
     @classmethod
     def get(cls, service_type: Type[T], **kwargs) -> T:
@@ -53,12 +52,7 @@ class ServiceRegistry:
             Singleton instance
         """
         if service_type not in cls._instances:
-            # Dùng factory nếu có, ngược lại dùng constructor
-            factory = cls._factories.get(service_type)
-            if factory:
-                cls._instances[service_type] = factory(**kwargs)
-            else:
-                cls._instances[service_type] = service_type(**kwargs)
+            cls._instances[service_type] = service_type(**kwargs)
             logger.debug("Created %s instance", service_type.__name__)
         return cls._instances[service_type]
 
@@ -72,21 +66,11 @@ class ServiceRegistry:
         """
         cls._instances[service_type] = instance
 
-    @classmethod
-    def register_factory(cls, service_type: type, factory: Any) -> None:
-        """Đăng ký factory function cho service type.
-        
-        Args:
-            service_type: Class type
-            factory: Callable trả về instance
-        """
-        cls._factories[service_type] = factory
 
     @classmethod
     def reset(cls) -> None:
         """Xóa tất cả instances. Dùng cho testing."""
         cls._instances.clear()
-        cls._factories.clear()
 
     @classmethod
     def has(cls, service_type: type) -> bool:

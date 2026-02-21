@@ -18,12 +18,6 @@ from agent.services.config_store import get_config_store
 from .dependencies import require_auth
 from .schemas import HealthResponse
 
-# Fix for Windows + Psycopg3 (must use SelectorEventLoop)
-if sys.platform == 'win32':
-    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-    print("✅ Applied WindowsSelectorEventLoopPolicy")
-
-
 
 # ===================== Dashboard App Factory =====================
 
@@ -46,6 +40,10 @@ def create_dashboard_app(
     # Resolve working directory
     if working_dir is None:
         working_dir = str(Path.home() / "kaka-agent")
+
+    # Initialize DI Container
+    from agent.services.container import init_services
+    init_services()
 
     # Get services
     config_store = get_config_store()

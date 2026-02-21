@@ -172,7 +172,6 @@ def _process_tables(soup: BeautifulSoup) -> None:
         is_key_value = _is_key_value_table(data_rows)
 
         lines: list[str] = []
-        truncated = False
         for row in data_rows:
             cells = [td.get_text(strip=True) for td in row.find_all(["td", "th"])]
             # Bỏ row rỗng
@@ -205,7 +204,6 @@ def _process_tables(soup: BeautifulSoup) -> None:
                 )
                 if remaining > 0:
                     lines.append(f"  [{remaining} more rows]")
-                    truncated = True
                 break
 
         if lines:

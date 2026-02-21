@@ -1,41 +1,56 @@
+
+import asyncio
+import uuid
 from agent.core.graph import create_agent
 from agent.core.graph import AgentType
+
+# Configuration
 working_dir = "C:/Kh4n_C/CODE_C/test_code_fix/f"
+agent_type = AgentType.CODING
+model = "mistral/devstral-2512"
 
 agent = create_agent(
-    provider="mistral",
-    # model="gpt-5-mini",
+    model=model,
     root_dir=working_dir,
-    agent_type=AgentType.CODING
+    agent_type=agent_type
 )
 
-config = {"configurable": {"thread_id": "1"}, "recursion_limit": 500}
+# Use dynamic thread_id to ensure clean state
+config = {"configurable": {"thread_id": str(uuid.uuid4())}, "recursion_limit": 500}
 
+async def main():
+    print(f"Starting agent with thread_id: {config['configurable']['thread_id']}")
+    
+    # Check if we should use initial input or prompt user
+    user_input = "tôi muốn làm plugin áp skin cho vật phẩm bằng cách cầm item skin đặt vào vũ khí sẽ thêm skin cho nó tôi muốn quản lí skin bằng oraxen https://docs.oraxen.com/llms.txt"
+    
+    while True:
+        try:
+            print(f"\nUser: {user_input}")
+            # Use astream for async execution
+            async for event in agent.astream({
+                    "messages": [{"role": "user", "content": user_input}],
+                    "working_dir": working_dir
+                },
+                config=config, stream_mode="values"):
+                
+                # Print the last message in the event
+                if "messages" in event and event["messages"]:
+                    event["messages"][-1].pretty_print()
+                    
+        except Exception as e:
+            print(f"\nError during execution: {e}")
+            import traceback
+            traceback.print_exc()
 
-# user_input = "tóm tắt dự án https://github.com/anthropics/original_performance_takehome"
-user_input = "bạn có những công cụ nào"
-user_input = "truy cập https://news.ycombinator.com/ đọc chi tiết 3 bài viết mới nhất và tóm tắt cho tôi"
-# user_input = """
-# Tôi cần nghiên cứu về xu hướng phát triển của trí tuệ nhân tạo (AI) trong năm 2025. Hãy tìm kiếm và tổng hợp thông tin từ các nguồn tin tức uy tín, 
-# bài báo khoa học, và báo cáo công nghiệp. Sau đó, tạo một báo cáo ngắn gọn về những xu hướng chính, ứng dụng nổi bật, và dự đoán cho tương lai của AI. Cuối cùng, hãy liệt kê các nguồn tham khảo đã sử dụng."""
-# user_input = r"""
-# dùng read đọc cách sử dụng trình duyệt trong .agent\skills\vercel-labs-agent-browser\SKILL.md
-# sau đó truy cập youtube srearch 'thầy giáo ba' và tóm tắt nội dung các video trong 5 kết quả tìm kiếm đầu tiên
-# """
-# user_input = """
+        # Get next input
+        try:
+            user_input = await asyncio.to_thread(input, "\nUser (q/quit to exit): ")
+        except (EOFError, KeyboardInterrupt):
+            break
+            
+        if user_input.lower() in ["q", "quit"]:
+            break
 
-# phân tích file pdf hiện tại dh52111119.pdf
-# """
-# user_input = """bạn có những skill nào"""
-while True:
-
-    for event in agent.stream({
-            "messages": [{"role": "user", "content": user_input}],
-            "working_dir": working_dir
-        },
-        config=config, stream_mode="values"):
-        event["messages"][-1].pretty_print()
-
-    user_input = input("User: ")
-    if user_input.lower() in ["q", "quit"]:
-        break
+if __name__ == "__main__":
+    asyncio.run(main())

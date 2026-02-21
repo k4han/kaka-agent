@@ -67,9 +67,6 @@ class EventBus:
             except ValueError:
                 pass
 
-    @property
-    def subscriber_count(self) -> int:
-        return len(self._subscribers)
 
 
 # ── Singleton (via ServiceRegistry) ──────────────────────────
