@@ -1,11 +1,8 @@
 import logging
-from typing import Dict, List, Optional
-
-from agent.core.graph_types import GraphBuilder
+from typing import Any, Dict, List, Optional
 from agent.graphs.default import default_graph_builder
+from agent.core.graph_types import GraphBuilder
 from agent.instructions import AgentType
-from agent.providers import create_llm
-from agent.tools.loader import get_default_tools
 
 GRAPH_BUILDERS: Dict[str, GraphBuilder] = {
     "default": default_graph_builder,
@@ -38,10 +35,8 @@ def get_graph_builder(name: Optional[str] = None) -> GraphBuilder:
 
 
 def create_agent(
-    provider: Optional[str] = None,
-    model: Optional[str] = None,
+    llm: Any,
     tools: Optional[List] = None,
-    root_dir: str = ".",
     system_prompt: Optional[str] = None,
     agent_type: AgentType = AgentType.PERSONAL_ASSISTANT,
     graph_builder: Optional[GraphBuilder] = None,
@@ -49,15 +44,11 @@ def create_agent(
 ):
     """Create main agent — entry point to initialize agent.
 
-    Automatically loads default tools if custom tools are not provided.
-    Supports custom graph builder to change agent graph topology.
+    This function expects dependecies (llm and tools) to be injected from the outside.
 
     Args:
-        provider: LLM provider (zai, openrouter, megallm, google)
-        model: Specific model name (can be format "provider/model")
-        tools: Custom tool list. If None, use default tools
-            (only when using default_graph_builder)
-        root_dir: Root directory for file management tools
+        llm: Instantiated LLM block
+        tools: Custom tool list. If None, empty list is used.
         system_prompt: Custom system prompt. If None, use template based on agent_type
         agent_type: Agent type (CODING, PERSONAL_ASSISTANT, DOCS_GEN)
         graph_builder: Custom graph builder function. If None, use default_graph_builder.
@@ -68,29 +59,10 @@ def create_agent(
     Returns:
         Compiled LangGraph agent
     """
-    # Simply delegate to the builder, but handle default tools logic here
-    # or should default tools logic be inside the builder?
-    # Original logic: only load default tools if tools is None AND using default builder?
-    # Actually, create_agent is the high-level factory. It makes sense to prepare deps here.
-
     if graph_builder is None:
-        if tools is None:
-             tools = get_default_tools(
-                 root_dir, 
-                 provider=provider, 
-                 model=model,
-                 agent_factory=create_agent,
-                 graph_builder_factory=get_graph_builder
-             )
         builder = default_graph_builder
     else:
         builder = graph_builder
-
-    # Note: If graph_builder is provided but tools is None, we pass [] (or None) to it.
-    # The custom builder might handle defaults itself, or expect explicit tools.
-    # For now, we only auto-load default tools for the default/implicit case.
-
-    llm = create_llm(provider=provider, model=model)
 
     return builder(
         llm=llm,

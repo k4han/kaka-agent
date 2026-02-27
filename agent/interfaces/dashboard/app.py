@@ -42,8 +42,8 @@ def create_dashboard_app(
 
     # Initialize DI Container
     from agent.services.container import init_services
-    from agent.core import create_agent
-    init_services(agent_factory=create_agent)
+    from agent.core.facade import AgentFacade
+    init_services(agent_factory=AgentFacade)
 
     # Get services
     config_store = get_config_store()

@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from agent.config import settings
-from agent.services.config_store import get_config_store
 
 logger = logging.getLogger(__name__)
 
@@ -46,16 +45,13 @@ class SecretStore:
             )
             conn.commit()
 
-    def start(self, config_store=None) -> None:
+    def start(self, migrate_data: Optional[Dict[str, Any]] = None, config_saver: Any = None) -> None:
         """Analyze and migrate secrets from config.yaml if needed."""
-        self._migrate_from_config_store(config_store)
+        if migrate_data and config_saver:
+            self._migrate_from_data(migrate_data, config_saver)
 
-    def _migrate_from_config_store(self, config_store=None) -> None:
-        """Migrate sensitive data from ConfigStore (YAML) to SecretStore (SQLite)."""
-        if config_store is None:
-            # Fallback for backward compatibility during tests
-            config_store = get_config_store()
-
+    def _migrate_from_data(self, config_data: Dict[str, Any], config_saver: Any) -> None:
+        """Migrate sensitive data from a flat dictionary to SecretStore (SQLite)."""
         # List of sensitive keys to migrate
         sensitive_keys = [
             "auth.jwt_secret",
@@ -66,9 +62,7 @@ class SecretStore:
         ]
 
         # Also migrate paired_channels.*
-        # Need to find all paired_channels keys
-        full_config = config_store.get_all()
-        paired_channels = full_config.get("paired_channels", {})
+        paired_channels = config_data.get("paired_channels", {})
         if isinstance(paired_channels, dict):
             for channel in paired_channels:
                 sensitive_keys.append(f"paired_channels.{channel}")
@@ -76,17 +70,19 @@ class SecretStore:
         migrated_count = 0
 
         for key in sensitive_keys:
-            # Check if exists in ConfigStore
-            value = config_store.get(key)
-            if value is not None and value != "":
-                # Check if already in SecretStore (don't overwrite unless force?
-                # For now: if SecretStore has it, assume it's newer/correct.
-                # BUT: during migration, we want to move from YAML to DB.
-                # If DB is empty, this is first run.
+            # Resolving dot notation from config_data if needed, 
+            # though usually config_data from ConfigStore.get_all() is nested.
+            # To handle nested config_data cleanly:
+            keys = key.split(".")
+            value = config_data
+            for k in keys:
+                if isinstance(value, dict) and k in value:
+                    value = value[k]
+                else:
+                    value = None
+                    break
 
-                # We overwrite DB if YAML has value, assuming transition period.
-                # Optionally, we could check if DB has value and skip.
-                # Let's check if DB has value first.
+            if value is not None and value != "":
                 if self.get(key) is None:
                     logger.info(f"Migrating sensitive key '{key}' to SecretStore")
                     self.set(key, value)
@@ -95,7 +91,7 @@ class SecretStore:
         if migrated_count > 0:
             logger.info(f"Migrated {migrated_count} sensitive items to SecretStore")
             # Save ConfigStore to trigger stripping of sensitive keys from YAML
-            config_store.save()
+            config_saver()
 
     def get(self, key: str, default: Any = None) -> Any:
         """Get secret value.

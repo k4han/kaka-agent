@@ -4,17 +4,10 @@ import logging
 from abc import ABC, abstractmethod
 from typing import AsyncGenerator, Optional
 
-from langchain_core.messages import (
-    AIMessage,
-    HumanMessage,
-    RemoveMessage,
-    ToolMessage,
-    trim_messages,
-)
-from langgraph.graph.message import REMOVE_ALL_MESSAGES
+from langchain_core.messages import AIMessage, ToolMessage
 
 from agent.config import settings
-from agent.core import create_agent
+from agent.core.facade import AgentFacade
 from agent.services.bot_manager import get_bot_manager
 
 logger = logging.getLogger(__name__)
@@ -70,11 +63,11 @@ class BaseMessengerBot(ABC):
         self.recursion_limit = recursion_limit or settings.recursion_limit
         self._config_store = config_store
 
-        # Create shared agent
-        self._agent = create_agent(
+        # Create shared agent via Facade
+        self.facade = AgentFacade(
             provider=self.provider,
             model=self.model,
-            root_dir=self.working_dir,
+            working_dir=self.working_dir,
         )
 
         # Bot manager reference
@@ -112,22 +105,12 @@ class BaseMessengerBot(ABC):
         Returns:
             Agent's response
         """
-        from langchain_core.messages import HumanMessage
-
         try:
-            result = await self._agent.ainvoke(
-                {
-                    "messages": [HumanMessage(content=message)],
-                    "working_dir": self.working_dir,
-                },
-                config=self._get_config(user_id, **metadata),
-            )
+            response = await self.facade.chat(message, thread_id=user_id, **metadata)
 
             # Increment message count
             self._bot_manager.increment_message_count(self._bot_name)
 
-            # Get last message content
-            response = result["messages"][-1].content
             return response
 
         except Exception as e:
@@ -136,27 +119,8 @@ class BaseMessengerBot(ABC):
     async def astream_message(
         self, message: str, user_id: str, **metadata
     ) -> AsyncGenerator[dict, None]:
-        """Stream response node-by-node từ agent.
-
-        Yield state dict sau mỗi node (llm_call, tool_node).
-        Mỗi event chứa key "messages" (full history) và "working_dir".
-
-        Args:
-            message: User's message
-            user_id: Unique user identifier (used as thread_id)
-            **metadata: Extra metadata (interface_type, chat_id) cho tools
-
-        Yields:
-            State dict sau mỗi node execution
-        """
-        async for event in self._agent.astream(
-            {
-                "messages": [HumanMessage(content=message)],
-                "working_dir": self.working_dir,
-            },
-            config=self._get_config(user_id, **metadata),
-            stream_mode="values",
-        ):
+        """Stream response node-by-node từ agent."""
+        async for event in self.facade.stream_chat(message, thread_id=user_id, **metadata):
             yield event
 
         # Increment message count sau khi stream xong
@@ -184,48 +148,8 @@ class BaseMessengerBot(ABC):
         return ("other", [])
 
     async def clear_history(self, user_id: str) -> bool:
-        """Xóa toàn bộ history của user — xóa thật sự records khỏi checkpoint DB.
-
-        Thay vì chỉ dùng RemoveMessage (chỉ tạo thêm checkpoint mới),
-        method này DELETE trực tiếp rows từ SQLite để giải phóng dung lượng.
-
-        Args:
-            user_id: User identifier (= thread_id)
-
-        Returns:
-            True nếu thành công
-        """
-        try:
-            from agent.core.checkpointer import HybridSqliteSaver
-
-            # Lấy checkpointer từ compiled graph
-            checkpointer = self._agent.checkpointer
-
-            if isinstance(checkpointer, HybridSqliteSaver):
-                # Xóa thật sự records khỏi SQLite
-                await checkpointer.adelete_thread(user_id)
-                logger.info("Deleted checkpoint data for thread %s", user_id)
-            else:
-                # Fallback cho các backend khác (memory, postgres)
-                config = self._get_config(user_id)
-                state = await self._agent.aget_state(config)
-                if not state or not state.values or not state.values.get("messages"):
-                    return True
-
-                await self._agent.aupdate_state(
-                    config,
-                    {"messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES)]},
-                    as_node="__start__",
-                )
-            return True
-        except Exception as e:
-            logger.error(
-                "Failed to clear history for user %s: %s",
-                user_id,
-                e,
-                exc_info=True,
-            )
-            return False
+        """Xóa toàn bộ history của user — delegate via Facade."""
+        return await self.facade.clear_history(user_id)
 
     async def trim_thread_messages(
         self,
@@ -233,65 +157,8 @@ class BaseMessengerBot(ABC):
         max_tokens: int = 48000,
         strategy: str = "last",
     ) -> int:
-        """Trim messages trong state cho user, xóa persistent.
-
-        Đọc state hiện tại → trim_messages() → xóa messages thừa
-        bằng RemoveMessage. Checkpointer lưu state đã trim.
-
-        Args:
-            user_id: User identifier (= thread_id)
-            max_tokens: Ngưỡng token tối đa
-            strategy: "last" (giữ tin cuối) hoặc "first"
-
-        Returns:
-            Số messages đã xóa (0 nếu không cần trim)
-        """
-        config = self._get_config(user_id)
-        try:
-            state = await self._agent.aget_state(config)
-            if not state or not state.values or "messages" not in state.values:
-                return 0
-
-            messages = state.values["messages"]
-            if not messages:
-                return 0
-
-            trimmed = trim_messages(
-                messages,
-                max_tokens=max_tokens,
-                token_counter="approximate",
-                strategy=strategy,
-                start_on="human",
-                include_system=True,
-            )
-
-            if len(trimmed) >= len(messages):
-                return 0  # Không cần trim
-
-            # Tính messages cần xóa
-            trimmed_ids = {m.id for m in trimmed}
-            removes = [
-                RemoveMessage(id=m.id)
-                for m in messages
-                if m.id not in trimmed_ids
-            ]
-
-            if removes:
-                await self._agent.aupdate_state(
-                    config, {"messages": removes}
-                )
-                logger.info(
-                    "Trimmed %d messages for user %s (kept %d)",
-                    len(removes),
-                    user_id,
-                    len(trimmed),
-                )
-
-            return len(removes)
-
-        except Exception as e:
-            logger.warning("Failed to trim messages for user %s: %s", user_id, e)
-            return 0
+        """Trim messages — delegate via Facade."""
+        return await self.facade.trim_messages(user_id, max_tokens, strategy)
 
     @abstractmethod
     async def start(self) -> None:

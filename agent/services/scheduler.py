@@ -58,7 +58,7 @@ class SchedulerService:
 
         self._scheduler: AsyncIOScheduler | None = None
         self._notifiers: dict[str, NotificationCallback] = {}
-        self._agent = None  # Lazy-created shared agent for job execution
+        self.facade = None  # Lazy-created shared facade for job execution
         self._agent_factory = agent_factory
         self._started = False
 
@@ -96,7 +96,7 @@ class SchedulerService:
 
         await self.storage.stop()
 
-        self._agent = None
+        self.facade = None
         self._started = False
         logger.info("SchedulerService stopped")
 
@@ -293,29 +293,16 @@ class SchedulerService:
         logger.info("Executing scheduled job %s: %s", job_id, task.task)
 
         try:
-            # Lazy-create shared agent
-            if self._agent is None:
+            # Lazy-create shared facade
+            if self.facade is None:
                 if self._agent_factory:
-                    self._agent = self._agent_factory()
+                    self.facade = self._agent_factory()
                 else:
                     raise RuntimeError("agent_factory not provided to SchedulerService")
 
-            from langchain_core.messages import HumanMessage
-
             effective_thread_id = task.chat_id if task.user_id == "dashboard" else task.user_id
 
-            result = await self._agent.ainvoke(
-                {
-                    "messages": [HumanMessage(content=task.task)],
-                    "working_dir": ".",
-                },
-                config={
-                    "configurable": {"thread_id": effective_thread_id},
-                    "recursion_limit": settings.recursion_limit,
-                },
-            )
-
-            response = result["messages"][-1].content
+            response = await self.facade.chat(task.task, thread_id=effective_thread_id)
 
             # Send notification
             notifier = self._notifiers.get(task.interface_type)

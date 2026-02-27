@@ -1,7 +1,7 @@
 """Tests for agent graph"""
 import pytest
 
-from agent import create_agent
+from agent.core.facade import AgentFacade
 from agent.config import settings
 
 
@@ -17,10 +17,10 @@ def test_create_agent():
     if not settings.zai_api_key:
         pytest.skip("No ZAI API key configured")
 
-    agent = create_agent(
+    agent = AgentFacade(
         provider="zai",
-        root_dir="."
-    )
+        working_dir=".",
+    ).agent
     assert agent is not None
 
 
@@ -37,9 +37,15 @@ def test_create_agent_with_custom_tools():
     if not settings.zai_api_key:
         pytest.skip("No ZAI API key configured")
 
-    agent = create_agent(
+    facade = AgentFacade(
         provider="zai",
+        working_dir="."
+    )
+    # Lách Tools vào trong (vì tools load tự động bên trong Facade, ta mock hoặc override agents check ở mức facade)
+    from agent.core.graph import create_agent
+    
+    agent = create_agent(
+        llm=facade.llm,
         tools=[hello_tool],
-        root_dir="."
     )
     assert agent is not None

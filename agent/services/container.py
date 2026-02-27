@@ -35,7 +35,7 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
     secret_store = SecretStore(db_path=db_path)
 
     # Khởi chạy migration cho secret_store từ config_store (nếu cần)
-    secret_store.start(config_store=config_store)
+    secret_store.start(migrate_data=config_store.get_all(), config_saver=config_store.save)
 
     user_store = UserStore(db_path=db_path)
     user_store.ensure_admin(secret_store=secret_store)

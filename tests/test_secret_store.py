@@ -70,28 +70,18 @@ def test_data_persistence(secret_store):
     assert new_store.get("persist.key") == "persistent"
 
 
-@patch("agent.services.secret_store.get_config_store")
-def test_migration(mock_get_config_store, secret_store):
+def test_migration(secret_store):
     """Test migration from ConfigStore."""
-    # Setup mock ConfigStore
-    mock_config = MagicMock()
-    mock_config.get_all.return_value = {
+    # Setup mock migrate_data
+    migrate_data = {
         "auth": {"jwt_secret": "old_secret"},
         "paired_channels": {"telegram": [{"id": 1}]}
     }
+    
+    mock_saver = MagicMock()
 
-    def side_effect_get(key, default=None):
-        if key == "auth.jwt_secret":
-            return "old_secret"
-        if key == "paired_channels.telegram":
-            return [{"id": 1}]
-        return default
-
-    mock_config.get.side_effect = side_effect_get
-    mock_get_config_store.return_value = mock_config
-
-    # Run migration explicitly passing config_store
-    secret_store.start(config_store=mock_config)
+    # Run migration explicitly passing data and saver
+    secret_store.start(migrate_data=migrate_data, config_saver=mock_saver)
 
     # Check if migrated
     assert secret_store.get("auth.jwt_secret") == "old_secret"
@@ -104,5 +94,5 @@ def test_migration(mock_get_config_store, secret_store):
     # So "paired_channels.telegram" should be migrated
     assert secret_store.get("paired_channels.telegram") == [{"id": 1}]
 
-    # Verify ConfigStore was saved
-    mock_config.save.assert_called_once()
+    # Verify saver was called
+    mock_saver.assert_called_once()
