@@ -1,10 +1,7 @@
 """Auth Service — Quản lý xác thực cho dashboard.
 
-Single-admin model:
-- Mật khẩu mặc định: admin
-- Bắt buộc đổi mật khẩu lần đầu đăng nhập
 - JWT token lưu trong HttpOnly cookie
-- Password hash + JWT secret lưu trong SecretStore (sqlite)
+- Phụ thuộc UserStore để tra cứu user
 """
 
 import logging
@@ -12,30 +9,25 @@ import secrets
 import time
 from typing import Optional
 
-import bcrypt as _bcrypt
 import jwt
 
 from agent.config import settings
 from agent.services.secret_store import get_secret_store
+from agent.services.user_store import get_user_store
 
 logger = logging.getLogger(__name__)
-
-# ── Constants ────────────────────────────────────────────────
-# Moved to agent.config.AuthConfig
-
 
 
 class AuthService:
     """Quản lý xác thực dashboard.
 
-    - Password hash lưu tại ``auth.password_hash`` trong SecretStore
-    - JWT secret tại ``auth.jwt_secret``
-    - Trạng thái first-login tại ``auth.first_login``
+    - Phụ thuộc UserStore để kiểm tra password
+    - JWT secret lưu tại ``auth.jwt_secret`` trong SecretStore
     """
 
-    def __init__(self, secret_store=None):
+    def __init__(self, secret_store=None, user_store=None):
         self._secrets = secret_store or get_secret_store()
-        self._secrets.start()  # Run migration if needed
+        self._users = user_store or get_user_store()
         self._ensure_defaults()
 
         # Rate limiting — in-memory
@@ -45,25 +37,11 @@ class AuthService:
     # ── Setup ────────────────────────────────────────────────
 
     def _ensure_defaults(self) -> None:
-        """Khởi tạo auth config nếu chưa có."""
-        if not self._secrets.get("auth.password_hash"):
-            # Hash mật khẩu mặc định "admin"
-            self._secrets.set(
-                "auth.password_hash",
-                _bcrypt.hashpw(b"admin", _bcrypt.gensalt()).decode(),
-            )
-            self._secrets.set("auth.first_login", True)
-            logger.info("Auth initialized with default password")
-
+        """Khởi tạo JWT secret nếu chưa có."""
         if not self._secrets.get("auth.jwt_secret"):
             self._secrets.set("auth.jwt_secret", secrets.token_hex(32))
 
     # ── Properties ───────────────────────────────────────────
-
-    @property
-    def must_change_password(self) -> bool:
-        """Trả về True nếu admin chưa đổi mật khẩu mặc định."""
-        return bool(self._secrets.get("auth.first_login", True))
 
     @property
     def _jwt_secret(self) -> str:
@@ -101,40 +79,18 @@ class AuthService:
 
     # ── Password ─────────────────────────────────────────────
 
-    def verify_password(self, password: str) -> bool:
-        """Kiểm tra mật khẩu."""
-        stored_hash = self._secrets.get("auth.password_hash", "")
-        if not stored_hash:
-            return False
-        return _bcrypt.checkpw(
-            password.encode(), stored_hash.encode()
-        )
-
-    def change_password(self, old_password: str, new_password: str) -> bool:
-        """\u0110\u1ed5i mật khẩu. Trả về True nếu thành công."""
-        if not self.verify_password(old_password):
-            return False
-
-        if len(new_password) < settings.auth.password_min_length:
-            return False
-
-        new_hash = _bcrypt.hashpw(
-            new_password.encode(), _bcrypt.gensalt()
-        ).decode()
-        new_hash = _bcrypt.hashpw(
-            new_password.encode(), _bcrypt.gensalt()
-        ).decode()
-        self._secrets.set("auth.password_hash", new_hash)
-        self._secrets.set("auth.first_login", False)
-        logger.info("Admin password changed")
-        return True
+    def change_password(self, user_id: str, old_password: str, new_password: str) -> bool:
+        """Đổi mật khẩu. Trả về True nếu thành công."""
+        return self._users.change_password(user_id, old_password, new_password)
 
     # ── JWT Token ────────────────────────────────────────────
 
-    def create_token(self) -> str:
+    def create_token(self, user_id: str, username: str, role: str) -> str:
         """Tạo JWT session token."""
         payload = {
-            "sub": "admin",
+            "sub": user_id,
+            "username": username,
+            "role": role,
             "iat": int(time.time()),
             "exp": int(time.time()) + settings.auth.session_expiry,
         }
@@ -169,21 +125,18 @@ class AuthService:
 
         self._record_attempt()
 
-        # TODO: Sau này mở rộng check username từ DB
-        if username != "admin":
-             return {"ok": False, "error": "Tên đăng nhập hoặc mật khẩu không đúng"}
-
-        if not self.verify_password(password):
+        user = self._users.verify_password(username, password)
+        if not user:
             return {"ok": False, "error": "Tên đăng nhập hoặc mật khẩu không đúng"}
 
         # Xóa attempts khi login thành công
         self._login_attempts.clear()
 
-        token = self.create_token()
+        token = self.create_token(user.id, user.username, user.role)
         return {
             "ok": True,
             "token": token,
-            "must_change_password": self.must_change_password,
+            "must_change_password": user.must_change_password,
         }
 
 

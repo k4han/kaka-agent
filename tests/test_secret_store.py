@@ -49,16 +49,16 @@ def test_crud_operations(secret_store):
 
 
 def test_list_operations(secret_store):
-    """Test get_list and set_list helpers."""
+    """Test using lists with set and get."""
     data = [{"id": 1}, {"id": 2}]
-    secret_store.set_list("test.list", data)
+    secret_store.set("test.list", data)
 
-    result = secret_store.get_list("test.list")
+    result = secret_store.get("test.list")
     assert result == data
     assert isinstance(result, list)
 
     # Test empty default
-    assert secret_store.get_list("non.existent") == []
+    assert secret_store.get("non.existent", []) == []
 
 
 def test_data_persistence(secret_store):
@@ -102,7 +102,7 @@ def test_migration(mock_get_config_store, secret_store):
     # for channel in paired_channels: sensitive_keys.append(f"paired_channels.{channel}")
 
     # So "paired_channels.telegram" should be migrated
-    assert secret_store.get_list("paired_channels.telegram") == [{"id": 1}]
+    assert secret_store.get("paired_channels.telegram") == [{"id": 1}]
 
     # Verify ConfigStore was saved
     mock_config.save.assert_called_once()

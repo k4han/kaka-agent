@@ -19,12 +19,26 @@ async def auth_status(session_token: Optional[str] = Cookie(None)):
     """Check current auth status (public — no auth required)."""
     auth = get_auth_service()
     authenticated = False
+    must_change = False
+    username = None
+    role = None
+    
     if session_token:
         payload = auth.verify_token(session_token)
-        authenticated = payload is not None
+        if payload:
+            from agent.services.user_store import get_user_store
+            user = get_user_store().get_by_id(payload.get("sub"))
+            if user and user.is_active:
+                authenticated = True
+                must_change = user.must_change_password
+                username = user.username
+                role = user.role
+                
     return {
         "authenticated": authenticated,
-        "must_change_password": auth.must_change_password if authenticated else False,
+        "must_change_password": must_change,
+        "username": username,
+        "role": role,
     }
 
 
@@ -67,7 +81,7 @@ async def login(request: LoginRequest, response: Response):
 async def change_password(
     request: ChangePasswordRequest,
     response: Response,
-    _auth: dict = Depends(require_auth),
+    auth_data: dict = Depends(require_auth),
 ):
     """Change admin password. Requires valid session."""
     auth = get_auth_service()
@@ -78,12 +92,14 @@ async def change_password(
             detail=f"Mật khẩu mới phải có ít nhất {settings.auth.password_min_length} ký tự",
         )
 
-    if not auth.change_password(request.old_password, request.new_password):
+    user_id = auth_data.get("sub")
+    
+    if not auth.change_password(user_id, request.old_password, request.new_password):
         raise HTTPException(
             status_code=400, detail="Mật khẩu cũ không đúng"
         )
 
-    new_token = auth.create_token()
+    new_token = auth.create_token(user_id, auth_data.get("username"), auth_data.get("role"))
     response.set_cookie(
         key="session_token",
         value=new_token,

@@ -1,10 +1,21 @@
 
+import sqlite3
 import bcrypt
-from agent.services.secret_store import get_secret_store
+from agent.config import settings
 
-s = get_secret_store()
-# Reset password to "admin"
+db_path = settings.secret_store_sqlite_path
 hashed = bcrypt.hashpw(b"admin", bcrypt.gensalt()).decode()
-s.set("auth.password_hash", hashed)
-s.set("auth.first_login", True)
-print("Password reset to 'admin'")
+
+try:
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "UPDATE users SET password_hash = ?, must_change_password = 1 WHERE username = 'admin'",
+            (hashed,)
+        )
+        if conn.total_changes > 0:
+            print("Password reset to 'admin' cho user admin")
+        else:
+            print("Không tìm thấy user admin. Hãy chạy app ít nhất 1 lần để hệ thống tự tạo.")
+except Exception as e:
+    print(f"Error: {e}")
+

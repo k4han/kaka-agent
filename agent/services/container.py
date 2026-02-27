@@ -11,6 +11,7 @@ from agent.services.pairing import PairingService
 from agent.services.registry import ServiceRegistry
 from agent.services.scheduler import SchedulerService
 from agent.services.secret_store import SecretStore
+from agent.services.user_store import UserStore
 
 logger = logging.getLogger(__name__)
 
@@ -35,8 +36,11 @@ def init_services(db_path: Optional[str] = None) -> None:
     # Khởi chạy migration cho secret_store từ config_store (nếu cần)
     secret_store.start(config_store=config_store)
 
+    user_store = UserStore(db_path=db_path)
+    user_store.ensure_admin(secret_store=secret_store)
+
     # Layer 1: Services phụ thuộc Core
-    auth_service = AuthService(secret_store=secret_store)
+    auth_service = AuthService(secret_store=secret_store, user_store=user_store)
     pairing_service = PairingService(secret_store=secret_store)
     bot_manager = BotManager(config_store=config_store, event_bus=event_bus)
     
@@ -47,6 +51,7 @@ def init_services(db_path: Optional[str] = None) -> None:
     ServiceRegistry.register(EventBus, event_bus)
     ServiceRegistry.register(ConfigStore, config_store)
     ServiceRegistry.register(SecretStore, secret_store)
+    ServiceRegistry.register(UserStore, user_store)
     ServiceRegistry.register(AuthService, auth_service)
     ServiceRegistry.register(PairingService, pairing_service)
     ServiceRegistry.register(BotManager, bot_manager)
