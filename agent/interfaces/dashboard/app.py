@@ -18,7 +18,6 @@ from agent.services.config_store import get_config_store
 from .dependencies import require_auth
 from .schemas import HealthResponse
 
-
 # ===================== Dashboard App Factory =====================
 
 

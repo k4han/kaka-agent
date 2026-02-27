@@ -85,12 +85,12 @@ class BotManager:
         info = self._bots.get(name)
         if not info:
             return
-        
+
         bus = self._event_bus
         if bus is None:
             # Fallback for backward compatibility
             bus = get_event_bus()
-            
+
         try:
             await bus.publish(
                 Event(

@@ -1,6 +1,8 @@
 
 import sqlite3
+
 import bcrypt
+
 from agent.config import settings
 
 db_path = settings.secret_store_sqlite_path

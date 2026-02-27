@@ -1,4 +1,5 @@
 from typing import Callable
+
 from langgraph.graph.state import CompiledStateGraph
 
 # Type alias for custom graph builder function.

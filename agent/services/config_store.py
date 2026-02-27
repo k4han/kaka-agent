@@ -48,7 +48,7 @@ class ConfigStore:
             self.config_dir = Path(config_dir)
         else:
             self.config_dir = Path.home() / ".kaka-agent"
-            
+
         self.config_file = self.config_dir / "config.yaml"
         self._config: Dict[str, Any] = {}
         self._event_bus = event_bus
@@ -172,7 +172,7 @@ class ConfigStore:
             if bus is None:
                 from agent.services.event_bus import Event, get_event_bus
                 bus = get_event_bus()
-                
+
             from agent.services.event_bus import Event
             asyncio.create_task(bus.publish(Event(
                 type="config-change",

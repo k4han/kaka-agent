@@ -50,6 +50,7 @@ dependencies = [
     "google-api-python-client>=2.100.0",
     "langgraph-checkpoint-postgres>=3.0.4",
     "psycopg[binary]>=3.3.2",
+    "langgraph-cli>=0.4.12",
 ]
 
 [project.optional-dependencies]

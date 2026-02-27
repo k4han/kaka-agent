@@ -240,7 +240,7 @@ class TerminalSessionManager:
             session.process.stdin.flush()
             session.process.stdin.close()
             session.process.wait(timeout=3)
-        except:
+        except Exception:
             pass
 
         # Kill all processes in process group
@@ -256,7 +256,7 @@ class TerminalSessionManager:
                 for child in children:
                     try:
                         child.kill()
-                    except:
+                    except Exception:
                         pass
 
                 # Wait for processes to terminate
@@ -266,7 +266,7 @@ class TerminalSessionManager:
                 for p in alive:
                     try:
                         p.kill()
-                    except:
+                    except Exception:
                         pass
             except psutil.NoSuchProcess:
                 pass
@@ -275,7 +275,7 @@ class TerminalSessionManager:
             try:
                 session.process.terminate()
                 session.process.wait(timeout=2)
-            except:
+            except Exception:
                 session.process.kill()
 
         except Exception:
@@ -286,7 +286,7 @@ class TerminalSessionManager:
                     capture_output=True,
                     timeout=5,
                 )
-            except:
+            except Exception:
                 pass
 
         del self.sessions[session_id]

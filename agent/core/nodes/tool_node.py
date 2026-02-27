@@ -28,7 +28,7 @@ def create_tool_node(tools_by_name: dict):
             try:
                 tool_name = tool_call["name"]
                 tool_id = tool_call.get("id")
-                
+
                 # Check for missing ID (should not happen with compliant LLMs)
                 if not tool_id:
                      tool_id = "unknown_id"
@@ -49,7 +49,7 @@ def create_tool_node(tools_by_name: dict):
                         )
                     except Exception as e:
                         observation = f"Error executing tool '{tool_name}': {e}"
-                
+
                 # Ensure content is string
                 if not isinstance(observation, str):
                     try:

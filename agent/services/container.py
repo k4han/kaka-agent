@@ -43,7 +43,7 @@ def init_services(db_path: Optional[str] = None) -> None:
     auth_service = AuthService(secret_store=secret_store, user_store=user_store)
     pairing_service = PairingService(secret_store=secret_store)
     bot_manager = BotManager(config_store=config_store, event_bus=event_bus)
-    
+
     # Scheduler lazily tạo storage của nó dựa trên settings
     scheduler = SchedulerService(db_path=db_path)
 

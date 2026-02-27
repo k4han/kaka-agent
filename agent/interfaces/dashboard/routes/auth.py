@@ -22,7 +22,7 @@ async def auth_status(session_token: Optional[str] = Cookie(None)):
     must_change = False
     username = None
     role = None
-    
+
     if session_token:
         payload = auth.verify_token(session_token)
         if payload:
@@ -33,7 +33,7 @@ async def auth_status(session_token: Optional[str] = Cookie(None)):
                 must_change = user.must_change_password
                 username = user.username
                 role = user.role
-                
+
     return {
         "authenticated": authenticated,
         "must_change_password": must_change,
@@ -93,7 +93,7 @@ async def change_password(
         )
 
     user_id = auth_data.get("sub")
-    
+
     if not auth.change_password(user_id, request.old_password, request.new_password):
         raise HTTPException(
             status_code=400, detail="Mật khẩu cũ không đúng"

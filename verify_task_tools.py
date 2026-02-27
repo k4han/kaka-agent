@@ -5,14 +5,15 @@ import sys
 # Add the project root to sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), ".")))
 
-from agent.tools.tasks.loader import load_sub_agent_from_file
 from agent.tools.tasks.base import TaskToolkit
+from agent.tools.tasks.loader import load_sub_agent_from_file
+
 
 async def main():
     # 1. Verify loader
     file_path = "agent/prompts/subagents/test_agent.md"
     config = load_sub_agent_from_file(file_path)
-    
+
     print(f"Loaded config: {config}")
     assert config.graph == "default", f"Expected graph='default', got {config.graph}"
     assert config.max_iter == 5, f"Expected max_iter=5, got {config.max_iter}"
@@ -25,16 +26,16 @@ async def main():
     # Note: load_all_sub_agents defaults to relative path, so it might miss if we run from root.
     # explicit load for testing:
     toolkit.subagents["test_agent"] = config
-    
+
     print("Verifying _delegate logic...")
     # This part is tricky to fully verify without running a real agent, but we can check if it errors out
     # or we can mock create_agent. For now, let's just run it and expect a specific error or behavior
     # or just trust the manual inspection of the code if we can't easily mock here.
     # However, since we modified _delegate, let's try to invoke it.
-    
+
     # We can't easily assert the internal arguments passed to create_agent without mocking.
     # But if the code runs without crashing on "get_graph_builder", it's a good sign.
-    
+
     try:
         # We don't actually want to run the LLM, so this might fail on missing provider/key
         # but traversing the code path until create_agent is what we want.

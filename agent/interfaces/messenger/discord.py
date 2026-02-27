@@ -1,10 +1,13 @@
 """Discord Bot - Discord messenger interface skeleton using discord.py"""
 
+import logging
 from typing import Optional
 
 from agent.interfaces.messenger.base import BaseMessengerBot
 from agent.services.config_store import get_config_store
 from agent.services.secret_store import get_secret_store
+
+logger = logging.getLogger(__name__)
 
 
 class DiscordBot(BaseMessengerBot):
