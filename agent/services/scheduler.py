@@ -10,7 +10,7 @@ Architecture:
 import logging
 import uuid
 from datetime import datetime, timedelta
-from typing import Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable, Callable, Any
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -50,7 +50,7 @@ class SchedulerService:
         await scheduler.stop()       # Shutdown APScheduler
     """
 
-    def __init__(self, db_path: str | None = None):
+    def __init__(self, db_path: str | None = None, agent_factory: Callable[[], Any] | None = None):
         # Use Factory to create storage backend
         # Pass db_path if provided, otherwise factory uses settings
         backend = settings.scheduler_backend
@@ -59,6 +59,7 @@ class SchedulerService:
         self._scheduler: AsyncIOScheduler | None = None
         self._notifiers: dict[str, NotificationCallback] = {}
         self._agent = None  # Lazy-created shared agent for job execution
+        self._agent_factory = agent_factory
         self._started = False
 
     @property
@@ -294,8 +295,10 @@ class SchedulerService:
         try:
             # Lazy-create shared agent
             if self._agent is None:
-                from agent.core import create_agent
-                self._agent = create_agent()
+                if self._agent_factory:
+                    self._agent = self._agent_factory()
+                else:
+                    raise RuntimeError("agent_factory not provided to SchedulerService")
 
             from langchain_core.messages import HumanMessage
 

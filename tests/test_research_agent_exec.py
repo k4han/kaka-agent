@@ -1,3 +1,4 @@
+import pytest
 import asyncio
 import os
 import sys
@@ -8,6 +9,7 @@ sys.path.append(os.getcwd())
 from agent.tools.tasks.base import TaskToolkit
 
 
+@pytest.mark.asyncio
 async def test_research_agent():
     print("Initializing TaskToolkit...")
     # Initialize with a provider/model that works in your env, or relies on defaults/env vars

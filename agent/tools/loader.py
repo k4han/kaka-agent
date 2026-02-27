@@ -1,9 +1,15 @@
 import logging
-from typing import List
+from typing import List, Callable, Optional
 
 logger = logging.getLogger(__name__)
 
-def get_default_tools(root_dir: str, provider: str = None, model: str = None) -> List:
+def get_default_tools(
+    root_dir: str, 
+    provider: Optional[str] = None, 
+    model: Optional[str] = None,
+    agent_factory: Optional[Callable] = None,
+    graph_builder_factory: Optional[Callable] = None
+) -> List:
     """Get default tools list
 
     Args:
@@ -54,7 +60,13 @@ def get_default_tools(root_dir: str, provider: str = None, model: str = None) ->
     # Task delegation tools (sub-agent uses same provider/model)
     try:
         from agent.tools.tasks import TaskToolkit
-        tools.extend(TaskToolkit(provider=provider, model=model, root_dir=root_dir).get_tools())
+        tools.extend(TaskToolkit(
+            provider=provider, 
+            model=model, 
+            root_dir=root_dir,
+            agent_factory=agent_factory,
+            graph_builder_factory=graph_builder_factory
+        ).get_tools())
     except ImportError as e:
         logger.warning("TaskToolkit ImportError: %s", e)
 

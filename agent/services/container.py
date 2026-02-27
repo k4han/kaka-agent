@@ -1,7 +1,7 @@
 """Service Container — Điểm khởi tạo tập trung cho toàn bộ system services."""
 
 import logging
-from typing import Optional
+from typing import Optional, Callable, Any
 
 from agent.services.auth import AuthService
 from agent.services.bot_manager import BotManager
@@ -16,11 +16,12 @@ from agent.services.user_store import UserStore
 logger = logging.getLogger(__name__)
 
 
-def init_services(db_path: Optional[str] = None) -> None:
+def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callable[[], Any]] = None) -> None:
     """Khởi tạo toàn bộ dependencies theo đúng thứ tự.
     
     Args:
         db_path: Đường dẫn tuỳ chọn ghi đè db_path cho SchedulerStorage / SecretStore
+        agent_factory: Dependency inject agent framework callback
     """
     if ServiceRegistry.has(EventBus):
         logger.debug("Services already initialized. Skipping.")
@@ -45,7 +46,7 @@ def init_services(db_path: Optional[str] = None) -> None:
     bot_manager = BotManager(config_store=config_store, event_bus=event_bus)
 
     # Scheduler lazily tạo storage của nó dựa trên settings
-    scheduler = SchedulerService(db_path=db_path)
+    scheduler = SchedulerService(db_path=db_path, agent_factory=agent_factory)
 
     # Đăng ký instance vào Registry để dashboard/tools lấy qua get_xxx() wrapper
     ServiceRegistry.register(EventBus, event_bus)

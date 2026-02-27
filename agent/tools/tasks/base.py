@@ -1,4 +1,4 @@
-from typing import Dict, List, Literal, Optional
+from typing import Dict, List, Literal, Optional, Callable
 
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
@@ -77,16 +77,22 @@ class TaskToolkit:
         provider: Optional[str] = None,
         model: Optional[str] = None,
         root_dir: str = ".",
+        agent_factory: Optional[Callable] = None,
+        graph_builder_factory: Optional[Callable] = None,
     ):
         """
         Args:
             provider: LLM provider (cùng với main agent)
             model: Tên model (cùng với main agent)
             root_dir: Thư mục gốc cho file/bash tools
+            agent_factory: Dependency inject core.create_agent
+            graph_builder_factory: Dependency inject core.get_graph_builder
         """
         self.provider = provider
         self.model = model
         self.root_dir = root_dir
+        self.agent_factory = agent_factory
+        self.graph_builder_factory = graph_builder_factory
 
         # Load sub-agents from default directory
         try:
@@ -139,7 +145,6 @@ class TaskToolkit:
         system_prompt: Optional[str] = None,
     ) -> str:
         """Thực thi ủy quyền task cho sub-agent."""
-        from agent.core.graph import create_agent
 
         toolkits = toolkits or ["web"]
         prompt = system_prompt or DEFAULT_SUB_AGENT_PROMPT
@@ -158,21 +163,25 @@ class TaskToolkit:
             if agent_config.model:
                 model_to_use = agent_config.model
             if agent_config.graph:
-                from agent.core.graph import get_graph_builder
-
-                graph_builder = get_graph_builder(agent_config.graph)
+                if self.graph_builder_factory:
+                    graph_builder = self.graph_builder_factory(agent_config.graph)
+                else:
+                    raise RuntimeError("graph_builder_factory not provided to TaskToolkit")
             if agent_config.max_iter:
                 recursion_limit = agent_config.max_iter
 
         tools = self._resolve_tools(toolkits)
 
-        sub_agent = create_agent(
-            provider=self.provider,
-            model=model_to_use,
-            tools=tools,
-            system_prompt=prompt,
-            graph_builder=graph_builder,
-        )
+        if self.agent_factory:
+            sub_agent = self.agent_factory(
+                provider=self.provider,
+                model=model_to_use,
+                tools=tools,
+                system_prompt=prompt,
+                graph_builder=graph_builder,
+            )
+        else:
+            raise RuntimeError("agent_factory not provided to TaskToolkit")
 
         try:
             result = await sub_agent.ainvoke(

@@ -75,7 +75,13 @@ def create_agent(
 
     if graph_builder is None:
         if tools is None:
-             tools = get_default_tools(root_dir, provider=provider, model=model)
+             tools = get_default_tools(
+                 root_dir, 
+                 provider=provider, 
+                 model=model,
+                 agent_factory=create_agent,
+                 graph_builder_factory=get_graph_builder
+             )
         builder = default_graph_builder
     else:
         builder = graph_builder

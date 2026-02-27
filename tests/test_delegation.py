@@ -1,4 +1,4 @@
-
+import pytest
 import asyncio
 import os
 import sys
@@ -12,6 +12,7 @@ from agent.tools.tasks.base import TaskToolkit
 # or just rely on the default configuration.
 # For this test, we assume the environment is set up for the default provider.
 
+@pytest.mark.asyncio
 async def test_gmail_delegation():
     print(">>> Testing Gmail Sub-agent Delegation...")
 
