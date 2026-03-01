@@ -73,9 +73,20 @@ def setup_handlers(dp: Dispatcher, bot_instance):
         user_id = str(message.from_user.id)
         username = message.from_user.username or message.from_user.full_name or ""
 
-        success = await bot_instance.handle_pair_command(
-            code, "telegram", user_id, username
-        )
+        from agent.services.pairing import get_pairing_service
+        from agent.services.event_bus import get_event_bus, Event
+
+        pairing = get_pairing_service()
+        success = pairing.verify_code(code, "telegram", user_id, username)
+
+        if success:
+            event_bus = get_event_bus()
+            await event_bus.publish(
+                Event(
+                    type="audit", 
+                    data={"action": "user_paired", "platform": "telegram", "chat_id": user_id, "username": username}
+                )
+            )
 
         if success:
             await message.answer(
@@ -96,7 +107,10 @@ def setup_handlers(dp: Dispatcher, bot_instance):
         # Pairing guard: nếu đã pair ít nhất 1 user → chỉ respond paired users
         user_id = str(message.from_user.id)
 
-        if not await bot_instance.check_pairing(user_id, "telegram"):
+        from agent.services.pairing import get_pairing_service
+        pairing = get_pairing_service()
+
+        if not pairing.is_paired("telegram", user_id):
             await message.answer(
                 "⚠️ Bạn chưa liên kết với dashboard. Vui lòng chat `/pair <code>` để bắt đầu."
             )

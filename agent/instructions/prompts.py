@@ -1,5 +1,6 @@
 from enum import Enum
 
+from .environment import get_static_context
 from .skill_loader import load_skills
 
 
@@ -311,7 +312,7 @@ def get_system_instruction(
     else:
         skills_section = ""
 
-    return template.format(skills=skills_section)
+    return template.format(skills=skills_section) + get_static_context()
 
 
 # --- Prompt Registry ---

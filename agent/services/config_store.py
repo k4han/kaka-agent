@@ -52,9 +52,10 @@ class ConfigStore:
         self.config_file = self.config_dir / "config.yaml"
         self._config: Dict[str, Any] = {}
         self._event_bus = event_bus
+        self._secret_store = None  # Late-bound via set_secret_store()
         self._default_config = _build_default_config()
         self._ensure_config_exists()
-        self.load()
+        self._load_yaml()
 
     def _ensure_config_exists(self) -> None:
         """Create config directory and file if they don't exist."""
@@ -64,45 +65,50 @@ class ConfigStore:
             self._config = self._default_config.copy()
             self.save()
 
-    def load(self) -> Dict[str, Any]:
-        """Load configuration from file.
+    def set_secret_store(self, secret_store) -> None:
+        """Late-bind SecretStore to break circular dependency.
         
-        Returns:
-            Configuration dictionary
+        Called by container.py after both ConfigStore and SecretStore are created.
         """
+        self._secret_store = secret_store
+
+    def _load_yaml(self) -> None:
+        """Load YAML config from file (no SecretStore dependency)."""
         try:
             with open(self.config_file, "r", encoding="utf-8") as f:
                 self._config = yaml.safe_load(f) or {}
         except Exception:
             self._config = self._default_config.copy()
-
-        # Merge with defaults to ensure all keys exist
         self._config = self._deep_merge(self._default_config, self._config)
 
-        # Merge secrets from SecretStore
-        try:
-            from agent.services.secret_store import get_secret_store
-            secret_store = get_secret_store()
-            secrets = secret_store.get_all()
+    def load(self) -> Dict[str, Any]:
+        """Load configuration from file and merge secrets if available.
+        
+        Returns:
+            Configuration dictionary
+        """
+        self._load_yaml()
 
-            for key, value in secrets.items():
-                self._update_in_memory(key, value)
-        except Exception as e:
-            logger.warning(f"Failed to load secrets into ConfigStore: {e}")
+        # Merge secrets from SecretStore if available
+        if self._secret_store:
+            try:
+                secrets = self._secret_store.get_all()
+                for key, value in secrets.items():
+                    self._update_in_memory(key, value)
+            except Exception as e:
+                logger.warning(f"Failed to load secrets into ConfigStore: {e}")
 
         return self._config
 
     def save(self) -> None:
         """Save configuration to file, excluding sensitive data."""
         try:
-            from agent.services.secret_store import get_secret_store
-            secret_store = get_secret_store()
-
-            # Create deep copy to avoid modifying in-memory config which should keep secrets
+            # Create deep copy to avoid modifying in-memory config
             config_to_save = copy.deepcopy(self._config)
 
-            # Strip sensitive data
-            self._strip_sensitive_data(config_to_save, "", secret_store)
+            # Strip sensitive data if SecretStore is available
+            if self._secret_store:
+                self._strip_sensitive_data(config_to_save, "", self._secret_store)
 
             with open(self.config_file, "w", encoding="utf-8") as f:
                 yaml.dump(config_to_save, f, default_flow_style=False, allow_unicode=True)
@@ -137,27 +143,23 @@ class ConfigStore:
             key: Key in dot notation
             value: Value to set
         """
-        # Check if sensitive
-        try:
-            from agent.services.secret_store import get_secret_store
-            secret_store = get_secret_store()
+        # Check if sensitive (delegate to SecretStore if available)
+        if self._secret_store:
+            try:
+                if self._secret_store.is_sensitive(key):
+                    # Save to SecretStore ONLY
+                    self._secret_store.set(key, value)
 
-            if secret_store.is_sensitive(key):
-                # Save to SecretStore ONLY
-                secret_store.set(key, value)
+                    # Update in-memory config so app sees it immediately
+                    self._update_in_memory(key, value)
 
-                # Update in-memory config so app sees it immediately
-                self._update_in_memory(key, value)
+                    # Trigger save to ensure it is REMOVED from YAML if it was there
+                    self.save()
 
-                # Trigger save to ensure it is REMOVED from YAML if it was there
-                self.save()
-
-                self._publish_config_change(key, value)
-                return
-        except Exception as e:
-            logger.error(f"Error handling sensitive config '{key}': {e}")
-            # Fallback to normal set if SecretStore fails?
-            # Ideally we should fail or fallback. Let's fallback for robustness.
+                    self._publish_config_change(key, value)
+                    return
+            except Exception as e:
+                logger.error(f"Error handling sensitive config '{key}': {e}")
 
         self._update_in_memory(key, value)
         self.save()
@@ -166,15 +168,12 @@ class ConfigStore:
         self._publish_config_change(key, value)
 
     def _publish_config_change(self, key: str, value: Any) -> None:
-        """Publish config change event to EventBus."""
+        """Publish config change event to EventBus (fire-and-forget)."""
+        if not self._event_bus:
+            return
         try:
-            bus = self._event_bus
-            if bus is None:
-                from agent.services.event_bus import Event, get_event_bus
-                bus = get_event_bus()
-
             from agent.services.event_bus import Event
-            asyncio.create_task(bus.publish(Event(
+            asyncio.create_task(self._event_bus.publish(Event(
                 type="config-change",
                 data={"key": key, "value": value}
             )))

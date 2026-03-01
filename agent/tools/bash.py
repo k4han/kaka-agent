@@ -98,10 +98,13 @@ class TerminalSessionManager:
         command: str,
         timeout: float = 5.0,
         wait_for_output: bool = True,
+        working_dir: str | None = None,
     ) -> Dict[str, Any]:
-        """Execute command in session"""
+        """Execute command in session, auto-create if not exists"""
         if session_id not in self.sessions:
-            return {"error": f"Session {session_id} does not exist"}
+            if working_dir is None:
+                return {"error": f"Session {session_id} does not exist and no working_dir provided"}
+            self.create_session(working_dir, session_id)
 
         session = self.sessions[session_id]
 
@@ -304,15 +307,12 @@ session_manager = TerminalSessionManager()
 
 # ===================== Pydantic Input Schemas =====================
 
-class CreateSessionInput(BaseModel):
-    session_name: Optional[str] = Field(
-        default=None,
-        description="Optional name for the session. If not provided, an ID will be auto-generated."
-    )
-
 
 class ExecuteCommandInput(BaseModel):
-    session_id: str = Field(description="ID of the session to execute command in")
+    session_id: str = Field(
+        default="default",
+        description="ID of the session. Auto-created if not exists. Defaults to 'default'."
+    )
     command: str = Field(description="Command to execute")
     timeout: float = Field(default=5.0, description="Maximum wait time in seconds")
     wait_for_output: bool = Field(
@@ -359,17 +359,7 @@ class BashToolkit:
         self.working_dir = working_dir
         self._session_manager = session_manager
 
-    def _create_terminal_session(self, session_name: Optional[str] = None) -> str:
-        """
-        Create a new terminal session in the working directory.
-        
-        Args:
-            session_name: Optional name for the session
-            
-        Returns:
-            Session ID for subsequent commands
-        """
-        return self._session_manager.create_session(self.working_dir, session_name)
+
 
     def _execute_terminal_command(
         self,
@@ -391,7 +381,7 @@ class BashToolkit:
             Dict containing output, stderr and status
         """
         return self._session_manager.execute_command(
-            session_id, command, timeout, wait_for_output
+            session_id, command, timeout, wait_for_output, self.working_dir
         )
 
     def _get_session_output(
@@ -476,32 +466,26 @@ class BashToolkit:
         """
         return [
             StructuredTool.from_function(
-                func=self._create_terminal_session,
-                name="create_terminal_session",
-                description=f"Create a new terminal session in directory: {self.working_dir}",
-                args_schema=CreateSessionInput,
-            ),
-            StructuredTool.from_function(
                 func=self._execute_terminal_command,
-                name="execute_terminal_command",
-                description="Execute command in terminal session. Returns output, stderr and status.",
+                name="bash",
+                description=f"Run a shell command in working directory: {self.working_dir}. Session auto-created if not exists. Returns output, stderr and status.",
                 args_schema=ExecuteCommandInput,
             ),
             StructuredTool.from_function(
                 func=self._get_session_output,
-                name="get_session_output",
+                name="bash_read_output",
                 description="Get output from background process running in session.",
                 args_schema=GetSessionOutputInput,
             ),
             StructuredTool.from_function(
                 func=self._list_terminal_sessions,
-                name="list_terminal_sessions",
-                description=f"List all active terminal sessions (working_dir: {self.working_dir}).",
+                name="bash_list_sessions",
+                description="List all active terminal sessions.",
                 args_schema=None,  # No input
             ),
             StructuredTool.from_function(
                 func=self._close_terminal_sessions,
-                name="close_terminal_sessions",
+                name="bash_close",
                 description="Close one or more terminal sessions. Pass empty list to close all.",
                 args_schema=CloseSessionsInput,
             ),

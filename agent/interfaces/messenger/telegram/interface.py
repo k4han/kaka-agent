@@ -6,12 +6,11 @@ import random
 from typing import Optional
 
 from agent.interfaces.messenger.base import BaseMessengerBot
-from agent.interfaces.messenger.formatter import (
+from agent.interfaces.messenger.telegram.sender import TelegramSender
+from agent.utils.telegram_formatter import (
     markdown_to_telegram_html,
     split_html_message,
 )
-from agent.services.config_store import get_config_store
-from agent.services.secret_store import get_secret_store
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +54,9 @@ class TelegramBot(BaseMessengerBot):
         model: Optional[str] = None,
         working_dir: str = ".",
         recursion_limit: Optional[int] = None,
+        config_store=None,
+        secret_store=None,
+        bot_manager=None,
     ):
         """Initialize TelegramBot.
 
@@ -64,23 +66,26 @@ class TelegramBot(BaseMessengerBot):
             model: Model name
             working_dir: Working directory
             recursion_limit: Max recursion for agent
+            config_store: Injected ConfigStore instance
+            secret_store: Injected SecretStore instance
+            bot_manager: Injected BotManager instance
         """
         super().__init__(
             provider=provider,
             model=model,
             working_dir=working_dir,
             recursion_limit=recursion_limit,
+            config_store=config_store,
+            bot_manager=bot_manager,
         )
 
         self._bot_name = "telegram"
 
-        config_store = get_config_store()
-        secret_store = get_secret_store()
-
         # Get token from SecretStore, fallback to env/config
-        self.token = token or secret_store.get("bots.telegram.token", "")
-        # If not in SecretStore (migration pending?), try ConfigStore for backward compatibility
-        if not self.token:
+        self.token = token
+        if not self.token and secret_store:
+            self.token = secret_store.get("bots.telegram.token", "")
+        if not self.token and config_store:
             self.token = config_store.get("bots.telegram.token", "")
 
         if not self.token:
@@ -92,19 +97,25 @@ class TelegramBot(BaseMessengerBot):
         # Trim settings: YAML override > defaults từ config.py
         from agent.config import settings as _s
 
-        self._trim_enabled: bool = config_store.get(
-            "bots.telegram.trim.enabled", _s.bots.telegram.trim.enabled
-        )
-        self._trim_max_tokens: int = config_store.get(
-            "bots.telegram.trim.max_tokens", _s.bots.telegram.trim.max_tokens
-        )
-        self._trim_strategy: str = config_store.get(
-            "bots.telegram.trim.strategy", _s.bots.telegram.trim.strategy
-        )
+        self._trim_enabled: bool = _s.bots.telegram.trim.enabled
+        self._trim_max_tokens: int = _s.bots.telegram.trim.max_tokens
+        self._trim_strategy: str = _s.bots.telegram.trim.strategy
+        
+        if config_store:
+            self._trim_enabled = config_store.get(
+                "bots.telegram.trim.enabled", _s.bots.telegram.trim.enabled
+            )
+            self._trim_max_tokens = config_store.get(
+                "bots.telegram.trim.max_tokens", _s.bots.telegram.trim.max_tokens
+            )
+            self._trim_strategy = config_store.get(
+                "bots.telegram.trim.strategy", _s.bots.telegram.trim.strategy
+            )
 
         # aiogram components (lazy initialization)
         self._bot = None
         self._dp = None
+        self._sender = None  # TelegramSender (created in _setup_aiogram)
         self._running = False
 
     def _setup_aiogram(self):
@@ -120,9 +131,10 @@ class TelegramBot(BaseMessengerBot):
 
         self._bot = Bot(token=self.token)
         self._dp = Dispatcher()
+        self._sender = TelegramSender(self._bot)
 
         # Register command handlers
-        from agent.interfaces.messenger.telegram_handlers import setup_handlers
+        from agent.interfaces.messenger.telegram.bot import setup_handlers
         setup_handlers(self._dp, self)
 
     async def _trim_if_needed(self, user_id: str) -> None:
@@ -278,84 +290,12 @@ class TelegramBot(BaseMessengerBot):
         parse_mode: str | None = None,
         max_retries: int = 3,
     ) -> bool:
-        """Edit message an toàn với retry khi bị rate limit.
-
-        Args:
-            chat_id: Chat ID
-            message_id: Message ID cần edit
-            text: Nội dung mới
-            parse_mode: Parse mode (HTML, MarkdownV2, None)
-            max_retries: Số lần retry tối đa
-
-        Returns:
-            True nếu edit thành công, False nếu thất bại
-        """
-        for attempt in range(max_retries):
-            try:
-                await self._bot.edit_message_text(
-                    text=text,
-                    chat_id=chat_id,
-                    message_id=message_id,
-                    parse_mode=parse_mode,
-                )
-                return True
-            except Exception as e:
-                error_msg = str(e).lower()
-                # Message not modified — text giống hệt, skip
-                if "message is not modified" in error_msg:
-                    return True
-                # Rate limited — chờ rồi retry
-                if "retry after" in error_msg:
-                    retry_after = self._parse_retry_after(str(e))
-                    logger.warning(
-                        "Rate limited, retrying after %ds (attempt %d/%d)",
-                        retry_after,
-                        attempt + 1,
-                        max_retries,
-                    )
-                    await asyncio.sleep(retry_after)
-                    continue
-                # Lỗi khác — log và dừng
-                logger.warning("Failed to edit message: %s", e)
-                return False
-        return False
-
-    @staticmethod
-    def _parse_retry_after(error_text: str) -> int:
-        """Parse số giây retry từ Telegram error message."""
-        import re
-
-        match = re.search(r"retry after (\d+)", error_text.lower())
-        if match:
-            return int(match.group(1))
-        return 5  # Default 5s
-
-    async def _send_html(self, chat_id: int, html_text: str) -> None:
-        """Gửi HTML message với fallback khi parse lỗi.
-
-        Nếu Telegram reject HTML (tag không hợp lệ, etc.),
-        tự động retry với parse_mode=None (plain text).
-        """
-        try:
-            await self._bot.send_message(
-                chat_id=chat_id,
-                text=html_text,
-                parse_mode="HTML",
-            )
-        except Exception as e:
-            error_msg = str(e).lower()
-            if "parse" in error_msg or "can't" in error_msg or "bad request" in error_msg:
-                logger.warning(
-                    "Telegram rejected HTML, falling back to plain text: %s", e
-                )
-                # Fallback: gửi lại không parse HTML
-                await self._bot.send_message(
-                    chat_id=chat_id,
-                    text=html_text,
-                    parse_mode=None,
-                )
-            else:
-                raise
+        """Edit message an toàn — delegates to TelegramSender."""
+        if not self._sender:
+            return False
+        return await self._sender.edit_message_safe(
+            chat_id, message_id, text, parse_mode, max_retries
+        )
 
     async def _send_long_message(
         self,
@@ -363,29 +303,9 @@ class TelegramBot(BaseMessengerBot):
         text: str,
         max_length: int = 4096,
     ):
-        """Gửi message dài bằng cách convert Markdown→HTML rồi split thông minh.
-
-        Flow:
-        1. Convert toàn bộ Markdown → Telegram HTML
-        2. Split HTML theo block boundaries (không cắt giữa code blocks)
-        3. Gửi từng chunk với fallback khi HTML invalid
-
-        Args:
-            chat_id: Telegram chat ID
-            text: Raw Markdown text từ agent
-            max_length: Giới hạn ký tự mỗi message (Telegram = 4096)
-        """
-        # 1. Convert Markdown → HTML trước, rồi mới split
-        html_text = markdown_to_telegram_html(text)
-
-        # 2. Split theo block boundaries
-        chunks = split_html_message(html_text, max_length)
-
-        # 3. Gửi từng chunk
-        for chunk in chunks:
-            await self._send_html(chat_id, chunk)
-            if len(chunks) > 1:
-                await asyncio.sleep(0.5)  # Rate limiting
+        """Gửi message dài — delegates to TelegramSender."""
+        if self._sender:
+            await self._sender.send_long_message(chat_id, text, max_length)
 
     async def start(self) -> None:
         """Start the Telegram bot in polling mode."""

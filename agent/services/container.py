@@ -12,6 +12,7 @@ from agent.services.registry import ServiceRegistry
 from agent.services.scheduler import SchedulerService
 from agent.services.secret_store import SecretStore
 from agent.services.user_store import UserStore
+from agent.runtime.interface_registry import InterfaceRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -34,8 +35,14 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
     config_store = ConfigStore()
     secret_store = SecretStore(db_path=db_path)
 
+    # Wire ConfigStore ↔ SecretStore (late-binding to break circular dependency)
+    config_store.set_secret_store(secret_store)
+
     # Khởi chạy migration cho secret_store từ config_store (nếu cần)
     secret_store.start(migrate_data=config_store.get_all(), config_saver=config_store.save)
+
+    # Reload config with secrets merged
+    config_store.load()
 
     user_store = UserStore(db_path=db_path)
     user_store.ensure_admin(secret_store=secret_store)
@@ -43,10 +50,15 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
     # Layer 1: Services phụ thuộc Core
     auth_service = AuthService(secret_store=secret_store, user_store=user_store)
     pairing_service = PairingService(secret_store=secret_store)
-    bot_manager = BotManager(config_store=config_store, event_bus=event_bus)
+    
+    # InterfaceRegistry (created before BotManager for injection)
+    interface_registry = InterfaceRegistry()
+    
+    # BotManager gets InterfaceRegistry for unified lifecycle management
+    bot_manager = BotManager(config_store=config_store, event_bus=event_bus, interface_registry=interface_registry)
 
     # Scheduler lazily tạo storage của nó dựa trên settings
-    scheduler = SchedulerService(db_path=db_path, agent_factory=agent_factory)
+    scheduler = SchedulerService(db_path=db_path, agent_factory=agent_factory, event_bus=event_bus)
 
     # Đăng ký instance vào Registry để dashboard/tools lấy qua get_xxx() wrapper
     ServiceRegistry.register(EventBus, event_bus)
@@ -57,5 +69,6 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
     ServiceRegistry.register(PairingService, pairing_service)
     ServiceRegistry.register(BotManager, bot_manager)
     ServiceRegistry.register(SchedulerService, scheduler)
+    ServiceRegistry.register(InterfaceRegistry, interface_registry)
 
     logger.info("Service container initialized successfully.")

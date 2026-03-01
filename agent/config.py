@@ -131,6 +131,7 @@ class Settings(BaseSettings):
     # Default settings
     default_model: str = "zai/glm-4.7-flash"
     recursion_limit: int = 100
+    working_dir: str = str(Path.home() / "kaka-agent")
 
     # Persistence / Checkpointer
     checkpointer_backend: CheckpointerBackend = CheckpointerBackend.SQLITE

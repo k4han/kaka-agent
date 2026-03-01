@@ -88,15 +88,15 @@ class ScheduleToolkit:
     """Toolkit cho scheduled task management.
 
     Usage:
-        toolkit = ScheduleToolkit()
+        toolkit = ScheduleToolkit(scheduler=scheduler_service)
         tools = toolkit.get_tools()
 
-    Tools sử dụng SchedulerService singleton (get_scheduler())
+    Tools sử dụng injected SchedulerService
     và RunnableConfig injection để lấy user metadata.
     """
 
-    def __init__(self):
-        pass  # Dùng singleton scheduler, không cần state
+    def __init__(self, scheduler=None):
+        self._scheduler = scheduler
 
     async def _create_schedule(
         self,
@@ -111,9 +111,10 @@ class ScheduleToolkit:
         config: RunnableConfig = None,
     ) -> str:
         """Tạo scheduled task mới. config được LangChain tự inject."""
-        from agent.services.scheduler import get_scheduler
-
-        scheduler = get_scheduler()
+        scheduler = self._scheduler
+        if not scheduler:
+            from agent.services.scheduler import get_scheduler
+            scheduler = get_scheduler()
         if not scheduler.is_started:
             return (
                 "❌ Scheduler service chưa khởi động. "
@@ -184,9 +185,10 @@ class ScheduleToolkit:
 
     async def _list_schedules(self, config: RunnableConfig = None) -> str:
         """Liệt kê tất cả scheduled tasks của user hiện tại."""
-        from agent.services.scheduler import get_scheduler
-
-        scheduler = get_scheduler()
+        scheduler = self._scheduler
+        if not scheduler:
+            from agent.services.scheduler import get_scheduler
+            scheduler = get_scheduler()
         configurable = (config or {}).get("configurable", {})
         user_id = configurable.get(
             "user_id", configurable.get("thread_id", "unknown")
@@ -230,9 +232,10 @@ class ScheduleToolkit:
         config: RunnableConfig = None,
     ) -> str:
         """Hủy scheduled task theo job_id."""
-        from agent.services.scheduler import get_scheduler
-
-        scheduler = get_scheduler()
+        scheduler = self._scheduler
+        if not scheduler:
+            from agent.services.scheduler import get_scheduler
+            scheduler = get_scheduler()
         configurable = (config or {}).get("configurable", {})
         user_id = configurable.get(
             "user_id", configurable.get("thread_id", "unknown")

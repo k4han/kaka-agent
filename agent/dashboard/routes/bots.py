@@ -1,23 +1,20 @@
 """Bot management routes — start, stop, restart, status."""
 
-from typing import Optional
-
 from fastapi import APIRouter, HTTPException
 
 from agent.services.bot_manager import BotStatus, get_bot_manager
-from agent.services.config_store import get_config_store
 
 from ..schemas import BotActionResponse
 
 router = APIRouter(tags=["bots"])
 
-# These will be set by create_dashboard_app() when including router
-_provider: Optional[str] = None
-_model: Optional[str] = None
-_working_dir: Optional[str] = None
+# Context values set by create_dashboard_app() when including router
+_provider = None
+_model = None
+_working_dir = None
 
 
-def configure(provider: Optional[str], model: Optional[str], working_dir: Optional[str]):
+def configure(provider=None, model=None, working_dir=None):
     """Configure bot route context (called from app factory)."""
     global _provider, _model, _working_dir
     _provider = provider
@@ -49,42 +46,15 @@ async def get_bot_status(name: str):
 async def start_bot(name: str):
     """Start a registered bot."""
     bot_manager = get_bot_manager()
-    config_store = get_config_store()
 
     try:
-        if name not in bot_manager.list_bots():
-            token = config_store.get(f"bots.{name}.token", "")
-            if not token:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"No token configured for bot '{name}'"
-                )
-
-            if name == "telegram":
-                from agent.interfaces.messenger.telegram import create_telegram_bot
-                bot_manager.register(
-                    name,
-                    create_telegram_bot,
-                    token=token,
-                    provider=_provider,
-                    model=_model,
-                    working_dir=_working_dir,
-                )
-            elif name == "discord":
-                from agent.interfaces.messenger.discord import create_discord_bot
-                bot_manager.register(
-                    name,
-                    create_discord_bot,
-                    token=token,
-                    provider=_provider,
-                    model=_model,
-                    working_dir=_working_dir,
-                )
-            else:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Unknown bot type: {name}"
-                )
+        # Ensure bot is registered (BotManager handles factory selection + token lookup)
+        bot_manager.ensure_registered(
+            name,
+            provider=_provider,
+            model=_model,
+            working_dir=_working_dir,
+        )
 
         info = await bot_manager.start(name)
         return BotActionResponse(

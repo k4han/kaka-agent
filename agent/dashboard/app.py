@@ -40,100 +40,28 @@ def create_dashboard_app(
     if working_dir is None:
         working_dir = str(Path.home() / "kaka-agent")
 
-    # Initialize DI Container
-    from agent.services.container import init_services
-    from agent.core.facade import AgentFacade
-    init_services(agent_factory=AgentFacade)
-
-    # Get services
+    # Get services (already initialized by __main__.py composition root)
     config_store = get_config_store()
     bot_manager = get_bot_manager()
 
     # Static files directory
     static_dir = Path(__file__).parent / "static"
 
-    # ===================== Helper Functions =====================
-
-    async def _register_and_start_bot(name: str, token: str):
-        """Register and start a bot."""
-        try:
-            if name == "telegram":
-                from agent.interfaces.messenger.telegram import create_telegram_bot
-                bot_manager.register(
-                    name,
-                    create_telegram_bot,
-                    token=token,
-                    provider=provider,
-                    model=model,
-                    working_dir=working_dir,
-                )
-            elif name == "discord":
-                from agent.interfaces.messenger.discord import create_discord_bot
-                bot_manager.register(
-                    name,
-                    create_discord_bot,
-                    token=token,
-                    provider=provider,
-                    model=model,
-                    working_dir=working_dir,
-                )
-            else:
-                print(f"⚠️ Unknown bot type: {name}")
-                return
-
-            await bot_manager.start(name)
-            print(f"✅ Bot '{name}' started automatically")
-        except Exception as e:
-            print(f"❌ Failed to auto-start bot '{name}': {e}")
+    # Helper Functions can be removed as they are now handled by InterfaceRegistry
 
     # ===================== Lifespan Handler =====================
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         """Lifespan context manager for startup/shutdown events."""
-        # Startup: Start scheduler service
-        from agent.services.scheduler import get_scheduler
-
-        scheduler = get_scheduler()
-        try:
-            await scheduler.start()
-            print("⏰ Scheduler service started")
-        except Exception as e:
-            print(f"⚠️ Failed to start scheduler: {e}")
-
-        # Startup: Auto-start enabled bots
-        bots_config = config_store.get("bots", {})
-
-        for bot_name, bot_config in bots_config.items():
-            if isinstance(bot_config, dict):
-                enabled = bot_config.get("enabled", False)
-                token = bot_config.get("token", "")
-
-                if enabled and token:
-                    print(f"🤖 Auto-starting {bot_name} bot...")
-                    await _register_and_start_bot(bot_name, token)
-
         yield  # Application runs here
 
         # Collect checkpointers TRƯỚC khi stop bots (vì stop xóa instances)
-        checkpointers_to_close: list = []
-        for name, bot in list(bot_manager._bot_instances.items()):
-            cp = getattr(getattr(bot, "_agent", None), "checkpointer", None)
-            if cp and hasattr(cp, "aclose"):
-                checkpointers_to_close.append(cp)
+        # Sử dụng public API thay vì truy cập private attributes
+        checkpointers_to_close = bot_manager.get_all_checkpoints()
 
-        # Shutdown: Stop all bots
-        await bot_manager.stop_all()
-        print("👋 All bots stopped")
-
-        # Shutdown: Stop scheduler
-        try:
-            await scheduler.stop()
-            print("⏰ Scheduler service stopped")
-        except Exception:
-            pass
-
-        # Close checkpointers — flush WAL → main DB
+        # Trả lại trách nhiệm tắt các bot cho bot_manager và interface_registry
+        # Tắt checkpointers
         closed = set()
         for cp in checkpointers_to_close:
             if id(cp) not in closed:

@@ -63,6 +63,11 @@ class ListDirectoryInput(BaseModel):
     pattern: str = Field(default="*", description="Glob pattern to filter files")
 
 
+class GlobInput(BaseModel):
+    pattern: str = Field(description="Glob pattern to search for (e.g., '**/*.py')")
+    directory: str = Field(default=".", description="Subdirectory path relative to working directory")
+
+
 class TreeInput(BaseModel):
     directory: str = Field(default=".", description="Subdirectory path relative to working directory")
     max_depth: int = Field(default=3, description="Maximum depth to traverse")
@@ -462,6 +467,76 @@ class FileToolkit:
         except Exception as e:
             return f"Error listing files: {str(e)}"
 
+    def _glob(
+        self,
+        pattern: str,
+        directory: str = ".",
+    ) -> str:
+        """
+        Find files and directories matching a glob pattern.
+        
+        Args:
+            pattern: Glob pattern to filter files (e.g., '**/*.py')
+            directory: Subdirectory path relative to working directory (default: "." for root)
+            
+        Returns:
+            Formatted list of matching files and directories
+        """
+        try:
+            working_dir_path = Path(self.working_dir).resolve()
+            working_dir_path.mkdir(parents=True, exist_ok=True)
+
+            # Validate the directory path
+            if directory == ".":
+                target_dir = working_dir_path
+            else:
+                target_dir = _validate_path(directory, self.working_dir)
+
+            # Check if directory exists
+            if not target_dir.exists():
+                return f"Error: Directory '{directory}' does not exist in '{self.working_dir}'"
+
+            if not target_dir.is_dir():
+                return f"Error: '{directory}' is not a directory"
+
+            # Get all matching items
+            matches = list(target_dir.glob(pattern))
+
+            if not matches:
+                return f"No items found matching pattern '{pattern}' in '{directory}'"
+
+            # Sort: directories first, then files, both alphabetically
+            matches.sort(key=lambda p: (not p.is_dir(), p.name.lower()))
+
+            # Build the output
+            result = [f"🔍 Glob results for '{pattern}' in '{directory}':\n"]
+
+            dirs_count = 0
+            files_count = 0
+
+            for item in matches:
+                try:
+                    rel_path = item.relative_to(working_dir_path)
+
+                    if item.is_dir():
+                        result.append(f"  📂 {rel_path}/")
+                        dirs_count += 1
+                    else:
+                        result.append(f"  📄 {rel_path}")
+                        files_count += 1
+                except Exception as e:
+                    result.append(f"  ⚠️ {item.name} (error: {str(e)})")
+
+            # Add summary
+            result.append(f"\n📊 Total: {dirs_count} directories, {files_count} files matched")
+
+            return "\n".join(result)
+
+        except ValueError as e:
+            return f"Error: {str(e)}"
+        except Exception as e:
+            return f"Error during glob search: {str(e)}"
+
     def _get_tree_structure(self, directory: str = ".", max_depth: int = 3) -> str:
         """
         Get the directory tree structure starting from a directory within working_dir.
@@ -737,6 +812,12 @@ class FileToolkit:
                 name="ls",
                 description=f"List files and directories in working directory: {self.working_dir}",
                 args_schema=ListDirectoryInput,
+            ),
+            StructuredTool.from_function(
+                func=self._glob,
+                name="glob",
+                description=f"Find files and directories matching a glob pattern (e.g. '**/*.py') in working directory: {self.working_dir}",
+                args_schema=GlobInput,
             ),
             StructuredTool.from_function(
                 func=self._get_tree_structure,

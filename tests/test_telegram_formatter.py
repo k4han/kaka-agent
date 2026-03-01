@@ -5,7 +5,7 @@ với nhiều edge cases.
 """
 
 
-from agent.interfaces.messenger.formatter import (
+from agent.utils.telegram_formatter import (
     escape_html,
     markdown_to_telegram_html,
     split_html_message,

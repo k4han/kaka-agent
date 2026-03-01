@@ -3,14 +3,14 @@
 import logging
 from typing import AsyncGenerator, Callable, Dict, List, Optional, Any
 
-from langchain_core.messages import HumanMessage, RemoveMessage, trim_messages
-from langgraph.graph.message import REMOVE_ALL_MESSAGES
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from agent.config import settings
 from agent.core.graph import create_agent, get_graph_builder
 from agent.core.graph_types import GraphBuilder
 from agent.instructions import AgentType
 from agent.providers import create_llm
+from agent.services.memory_service import MemoryService
 from agent.tools.loader import get_default_tools
 
 logger = logging.getLogger(__name__)
@@ -52,6 +52,9 @@ class AgentFacade:
             agent_type=self.agent_type,
         )
 
+        # Memory management (delegated to MemoryService)
+        self.memory = MemoryService(agent=self.agent)
+
     def _agent_factory_for_tasks(
         self,
         provider: Optional[str] = None,
@@ -75,6 +78,8 @@ class AgentFacade:
             "configurable": {"thread_id": thread_id, **metadata},
             "recursion_limit": settings.recursion_limit,
         }
+
+    # ── Chat / Stream ────────────────────────────────────────
 
     async def chat(self, message: str, thread_id: str, **metadata) -> str:
         """Gửi message tới LLM và nhận câu trả lời dạng text."""
@@ -124,70 +129,39 @@ class AgentFacade:
         ):
             yield event
 
+    # ── Memory (delegated to MemoryService) ──────────────────
+
     async def clear_history(self, thread_id: str) -> bool:
-        """Xóa toàn bộ memory của user thread này."""
-        try:
-            from agent.core.checkpointer import HybridSqliteSaver
-            if isinstance(self.agent.checkpointer, HybridSqliteSaver):
-                await self.agent.checkpointer.adelete_thread(thread_id)
-                logger.info(f"Deleted checkpoint data for thread {thread_id}")
-            else:
-                config = self.get_runnable_config(thread_id)
-                state = await self.agent.aget_state(config)
-                if not state or not state.values or not state.values.get("messages"):
-                    return True
-                await self.agent.aupdate_state(
-                    config,
-                    {"messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES)]},
-                    as_node="__start__",
-                )
-            return True
-        except Exception as e:
-            logger.error(f"Failed to clear history for thread {thread_id}: {e}", exc_info=True)
-            return False
+        """Xóa toàn bộ memory — delegates to MemoryService."""
+        return await self.memory.clear_history(thread_id)
 
     async def trim_messages(self, thread_id: str, max_tokens: int = 48000, strategy: str = "last") -> int:
-        """Giới hạn memory."""
-        config = self.get_runnable_config(thread_id)
-        try:
-            state = await self.agent.aget_state(config)
-            if not state or not state.values or "messages" not in state.values:
-                return 0
+        """Giới hạn memory — delegates to MemoryService."""
+        return await self.memory.trim_messages(thread_id, max_tokens, strategy)
 
-            messages = state.values["messages"]
-            if not messages:
-                return 0
-
-            trimmed = trim_messages(
-                messages,
-                max_tokens=max_tokens,
-                token_counter="approximate",
-                strategy=strategy,
-                start_on="human",
-                include_system=True,
-            )
-
-            if len(trimmed) >= len(messages):
-                return 0
-
-            trimmed_ids = {m.id for m in trimmed}
-            removes = [
-                RemoveMessage(id=m.id) for m in messages if m.id not in trimmed_ids
-            ]
-
-            if removes:
-                await self.agent.aupdate_state(config, {"messages": removes})
-                logger.info(f"Trimmed {len(removes)} messages for thread {thread_id}")
-
-            return len(removes)
-        except Exception as e:
-            logger.warning(f"Failed to trim messages for thread {thread_id}: {e}")
-            return 0
-            
     def get_thread_history(self, thread_id: str) -> list:
-        """Lấy danh sách messages."""
-        try:
-            state = self.agent.get_state(self.get_runnable_config(thread_id))
-            return state.values.get("messages", [])
-        except Exception:
-            return []
+        """Lấy danh sách messages — delegates to MemoryService."""
+        return self.memory.get_thread_history(thread_id)
+
+    # ── Stream Event Classification ──────────────────────────
+
+    @staticmethod
+    def classify_stream_event(last_msg) -> tuple[str, list[str]]:
+        """Phân loại message cuối cùng trong stream event.
+
+        Returns:
+            Tuple (event_type, tool_names):
+            - ("tool_call", ["web_search", ...]) — LLM muốn gọi tools
+            - ("tool_result", ["web_search", ...]) — Tool đã trả kết quả
+            - ("final", []) — Final answer
+            - ("other", []) — HumanMessage hoặc unknown
+        """
+        if isinstance(last_msg, AIMessage):
+            if last_msg.tool_calls:
+                tool_names = [tc["name"] for tc in last_msg.tool_calls]
+                return ("tool_call", tool_names)
+            else:
+                return ("final", [])
+        elif isinstance(last_msg, ToolMessage):
+            return ("tool_result", [last_msg.name] if hasattr(last_msg, 'name') and last_msg.name else [])
+        return ("other", [])

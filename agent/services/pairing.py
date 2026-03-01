@@ -157,9 +157,6 @@ class PairingService:
         if len(users) == original_len:
             return False
 
-        if len(users) == original_len:
-            return False
-
         self._secrets.set(f"paired_channels.{channel}", users)
         logger.info("User unpaired: channel=%s chat_id=%s", channel, chat_id)
         return True

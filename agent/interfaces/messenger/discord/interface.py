@@ -4,8 +4,6 @@ import logging
 from typing import Optional
 
 from agent.interfaces.messenger.base import BaseMessengerBot
-from agent.services.config_store import get_config_store
-from agent.services.secret_store import get_secret_store
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +26,9 @@ class DiscordBot(BaseMessengerBot):
         model: Optional[str] = None,
         working_dir: str = ".",
         recursion_limit: Optional[int] = None,
+        config_store=None,
+        secret_store=None,
+        bot_manager=None,
     ):
         """Initialize DiscordBot.
         
@@ -37,23 +38,26 @@ class DiscordBot(BaseMessengerBot):
             model: Model name
             working_dir: Working directory
             recursion_limit: Max recursion for agent
+            config_store: Injected ConfigStore instance
+            secret_store: Injected SecretStore instance
+            bot_manager: Injected BotManager instance
         """
         super().__init__(
             provider=provider,
             model=model,
             working_dir=working_dir,
             recursion_limit=recursion_limit,
+            config_store=config_store,
+            bot_manager=bot_manager,
         )
 
         self._bot_name = "discord"
 
-        # Get token from param or config
-        config_store = get_config_store()
-        secret_store = get_secret_store()
-
         # Priority: Param > SecretStore > ConfigStore
-        self.token = token or secret_store.get("bots.discord.token", "")
-        if not self.token:
+        self.token = token
+        if not self.token and secret_store:
+            self.token = secret_store.get("bots.discord.token", "")
+        if not self.token and config_store:
             self.token = config_store.get("bots.discord.token", "")
 
         if not self.token:
@@ -118,8 +122,9 @@ class DiscordBot(BaseMessengerBot):
                 await self._handle_pair(message, content, user_id, username)
                 return
 
-            # Pairing guard: nếu đã pair ít nhất 1 user → chỉ respond paired users
-            if not await self.check_pairing(user_id, "discord"):
+            from agent.services.pairing import get_pairing_service
+            pairing = get_pairing_service()
+            if not pairing.is_paired("discord", user_id):
                 await message.reply(
                     "⚠️ Bạn chưa liên kết với dashboard. Vui lòng chat `/pair <code>` để bắt đầu."
                 )
@@ -152,9 +157,20 @@ class DiscordBot(BaseMessengerBot):
 
         code = parts[1].strip()
 
-        success = await self.handle_pair_command(
-            code, "discord", user_id, username
-        )
+        from agent.services.pairing import get_pairing_service
+        from agent.services.event_bus import get_event_bus, Event
+
+        pairing = get_pairing_service()
+        success = pairing.verify_code(code, "discord", user_id, username)
+
+        if success:
+            event_bus = get_event_bus()
+            await event_bus.publish(
+                Event(
+                    type="audit", 
+                    data={"action": "user_paired", "platform": "discord", "chat_id": user_id, "username": username}
+                )
+            )
 
         if success:
             await message.reply("✅ Liên kết thành công! Bạn đã được pair với dashboard.")

@@ -18,7 +18,7 @@ from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
 from agent.config import settings
-from agent.services.event_bus import Event, get_event_bus
+from agent.services.event_bus import Event
 from agent.services.scheduler_storage import (
     ScheduledTask,
     create_scheduler_storage,
@@ -50,7 +50,7 @@ class SchedulerService:
         await scheduler.stop()       # Shutdown APScheduler
     """
 
-    def __init__(self, db_path: str | None = None, agent_factory: Callable[[], Any] | None = None):
+    def __init__(self, db_path: str | None = None, agent_factory: Callable[[], Any] | None = None, event_bus=None):
         # Use Factory to create storage backend
         # Pass db_path if provided, otherwise factory uses settings
         backend = settings.scheduler_backend
@@ -60,6 +60,7 @@ class SchedulerService:
         self._notifiers: dict[str, NotificationCallback] = {}
         self.facade = None  # Lazy-created shared facade for job execution
         self._agent_factory = agent_factory
+        self._event_bus = event_bus
         self._started = False
 
     @property
@@ -150,8 +151,7 @@ class SchedulerService:
         self._add_apscheduler_job(task_meta)
 
         # Publish event
-        event_bus = get_event_bus()
-        await event_bus.publish(
+        await self._publish_event(
             Event(
                 type="schedule-update",
                 data={
@@ -203,8 +203,7 @@ class SchedulerService:
             logger.info("Paused job %s", job_id)
 
         # Publish event
-        event_bus = get_event_bus()
-        await event_bus.publish(
+        await self._publish_event(
             Event(
                 type="schedule-update",
                 data={
@@ -233,8 +232,7 @@ class SchedulerService:
             pass
 
         # Publish event
-        event_bus = get_event_bus()
-        await event_bus.publish(
+        await self._publish_event(
             Event(
                 type="schedule-update",
                 data={
@@ -270,8 +268,7 @@ class SchedulerService:
             pass
 
         # Publish event
-        event_bus = get_event_bus()
-        await event_bus.publish(
+        await self._publish_event(
             Event(
                 type="schedule-update",
                 data={"action": "removed", "job_id": job_id},
@@ -302,7 +299,30 @@ class SchedulerService:
 
             effective_thread_id = task.chat_id if task.user_id == "dashboard" else task.user_id
 
-            response = await self.facade.chat(task.task, thread_id=effective_thread_id)
+            # Timeout 5 phút cho mỗi job execution
+            import asyncio # Added import for asyncio.TimeoutError
+            try:
+                response = await asyncio.wait_for(
+                    self.facade.chat(task.task, thread_id=effective_thread_id),
+                    timeout=300.0,
+                )
+            except asyncio.TimeoutError:
+                logger.error("Job %s timed out after 300s", job_id)
+                notifier = self._notifiers.get(task.interface_type)
+                if notifier:
+                    try:
+                        await notifier.send_notification(
+                            task.chat_id,
+                            f"⏰ Scheduled task timeout: "
+                            f"{task.description or task.task[:80]}\n"
+                            f"Job bị hủy sau 5 phút.",
+                        )
+                    except Exception:
+                        pass
+                # Update status for one-shot jobs even on timeout
+                if task.schedule_type == "once":
+                    await self.storage.update_task_status(job_id, False)
+                return
 
             # Send notification
             notifier = self._notifiers.get(task.interface_type)
@@ -433,6 +453,15 @@ class SchedulerService:
             args=[task.job_id],
             replace_existing=True,
         )
+
+
+    async def _publish_event(self, event: Event) -> None:
+        """Publish event tới EventBus nếu available."""
+        if self._event_bus:
+            try:
+                await self._event_bus.publish(event)
+            except Exception:
+                pass  # EventBus failure should not break scheduler
 
 
 # ── Singleton (via ServiceRegistry) ──────────────────────────

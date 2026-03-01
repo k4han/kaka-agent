@@ -4,6 +4,7 @@ from langchain_core.messages import SystemMessage
 
 from agent.core.state import AgentState
 from agent.instructions import AgentType, get_system_instruction
+from agent.instructions.environment import get_dynamic_context
 
 
 def create_llm_call(
@@ -29,6 +30,9 @@ def create_llm_call(
             system_message = get_system_instruction(
                 state["working_dir"], agent_type=agent_type
             )
+
+        # Append dynamic context (thời gian hiện tại)
+        system_message += get_dynamic_context()
 
         result = llm_with_tools.invoke(
             [SystemMessage(content=system_message)] + state["messages"]
