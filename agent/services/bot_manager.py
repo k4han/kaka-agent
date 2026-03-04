@@ -61,30 +61,60 @@ class BotManager:
         self._config_store = config_store
         self._event_bus = event_bus
         self._interface_registry = interface_registry
-
-    def register(
-        self,
-        name: str,
-        bot_factory: Callable,
-        **config
-    ) -> None:
-        """Register a bot factory.
         
-        Args:
-            name: Bot name (e.g., 'telegram', 'discord')
-            bot_factory: Callable that creates bot instance
-            **config: Configuration for the bot
-        """
-        self._bot_factories[name] = bot_factory
-        self._bot_configs[name] = config
-        self._bots[name] = BotInfo(name=name)
-        logger.info("Registered bot: %s", name)
+        # Subscribe to EventBus immediately if available
+        if self._event_bus:
+            self._setup_event_listeners()
 
-    def ensure_registered(self, name: str, **extra_config) -> None:
-        """Ensure a bot is registered. If not, auto-register using known factories.
+    def _setup_event_listeners(self) -> None:
+        """Kích hoạt listeners trên EventBus."""
+        if not self._event_bus:
+            return
+            
+        async def event_loop():
+            queue = await self._event_bus.subscribe()
+            try:
+                while True:
+                    event = await queue.get()
+                    if event.type == "bot_message_processed":
+                        data = event.data or {}
+                        bot_name = data.get("bot_name")
+                        if bot_name:
+                            self.increment_message_count(bot_name)
+                    elif event.type == "send-notification":
+                        data = event.data or {}
+                        bot_name = data.get("interface_type")
+                        chat_id = data.get("chat_id")
+                        message = data.get("message")
+                        if bot_name and chat_id and message:
+                            bot = self._bot_instances.get(bot_name)
+                            if bot and bot.is_running:
+                                try:
+                                    # Create a task to avoid blocking the event loop
+                                    asyncio.create_task(bot.send_notification(chat_id, message))
+                                except Exception as e:
+                                    logger.error(f"Failed to send notification via {bot_name}: {e}")
+                    queue.task_done()
+            except asyncio.CancelledError:
+                await self._event_bus.unsubscribe(queue)
+                
+        # Start listener task
+        task = asyncio.create_task(event_loop())
+        # Store to prevent garbage collection and allow cleanup if needed
+        self._listener_task = task
+
+    # Known bot factories mapping
+    _KNOWN_FACTORIES = {
+        "telegram": "agent.interfaces.messenger.telegram",
+        "discord": "agent.interfaces.messenger.discord",
+    }
+
+    def register(self, name: str, **extra_config) -> None:
+        """Register a bot by name. Auto-resolves token and factory.
         
-        This encapsulates the bot registration logic that was previously in the
-        dashboard route controller (violation of separation of concerns).
+        Token resolution order:
+            1. secret_store (SQL) 
+            2. config_store (YAML fallback)
         
         Args:
             name: Bot name (e.g., 'telegram', 'discord')
@@ -96,16 +126,10 @@ class BotManager:
         if name in self._bot_factories:
             return  # Already registered
             
-        # Known bot factories
-        _known_factories = {
-            "telegram": "agent.interfaces.messenger.telegram",
-            "discord": "agent.interfaces.messenger.discord",
-        }
-        
-        if name not in _known_factories:
+        if name not in self._KNOWN_FACTORIES:
             raise ValueError(f"Unknown bot type: {name}")
             
-        # Resolve token from config/secret stores
+        # Resolve token: secret_store (SQL) → config_store (YAML) 
         token = ""
         if self._config_store:
             from agent.services.secret_store import get_secret_store
@@ -122,11 +146,36 @@ class BotManager:
         
         # Import factory dynamically
         import importlib
-        module = importlib.import_module(_known_factories[name])
+        module = importlib.import_module(self._KNOWN_FACTORIES[name])
         factory_name = f"create_{name}_bot"
         bot_factory = getattr(module, factory_name)
         
-        self.register(name, bot_factory, token=token, **extra_config)
+        self._register_raw(
+            name, bot_factory,
+            token=token,
+            config_store=self._config_store,
+            **extra_config,
+        )
+
+    def _register_raw(
+        self,
+        name: str,
+        bot_factory: Callable,
+        **config
+    ) -> None:
+        """Low-level registration with explicit factory and config.
+        
+        Used internally by register() and for testing.
+        
+        Args:
+            name: Bot name
+            bot_factory: Callable that creates bot instance
+            **config: Configuration for the bot
+        """
+        self._bot_factories[name] = bot_factory
+        self._bot_configs[name] = config
+        self._bots[name] = BotInfo(name=name)
+        logger.info("Registered bot: %s", name)
 
     async def _publish_bot_event(self, name: str, action: str) -> None:
         """Publish bot status event to EventBus."""
@@ -181,35 +230,36 @@ class BotManager:
         info.error = None
 
         try:
-            # Create bot instance
-            factory = self._bot_factories[name]
-            config = self._bot_configs[name]
-            bot = factory(**config)
+            # Create bot instance if not exists
+            if name not in self._bot_instances:
+                factory = self._bot_factories[name]
+                config = self._bot_configs[name]
+                bot = factory(**config)
+                self._bot_instances[name] = bot
+            else:
+                bot = self._bot_instances[name]
 
-            self._bot_instances[name] = bot
+            # Không sử dụng InterfaceRegistry tự động trong BotManager.
+            # Delegated cho caller (__main__) lo phần đăng ký task Event Loop, 
+            # BotManager chỉ khởi tạo instance và update metadata.
+            logger.info(f"Bot '{name}' instantiated, ready for task delegation")
 
-            # Dùng Event để chờ bot báo ready hoặc lỗi
+            # Fallback local start (if caller does not use InterfaceRegistry)
+            # Khách chỉ nên dùng InterfaceRegistry bên ngoài để scale. 
             ready_event = asyncio.Event()
-            startup_error = [None]  # mutable container
-
-            # Start bot in background task
+            startup_error = [None]
             task = asyncio.create_task(self._run_bot(name, bot, ready_event, startup_error))
             self._tasks[name] = task
-
-            # Chờ bot ready hoặc timeout 30s
             try:
                 await asyncio.wait_for(ready_event.wait(), timeout=30.0)
             except asyncio.TimeoutError:
                 startup_error[0] = "Bot startup timeout (30s)"
-
             if startup_error[0]:
-                info.status = BotStatus.ERROR
-                info.error = str(startup_error[0])
-                await self._publish_bot_event(name, "error")
-            else:
-                info.status = BotStatus.RUNNING
-                info.started_at = datetime.now()
-                await self._publish_bot_event(name, "started")
+                raise RuntimeError(startup_error[0])
+
+            info.status = BotStatus.RUNNING
+            info.started_at = datetime.now()
+            await self._publish_bot_event(name, "started")
 
         except Exception as e:
             info.status = BotStatus.ERROR
@@ -293,15 +343,12 @@ class BotManager:
         info.status = BotStatus.STOPPING
 
         try:
-            # Stop bot instance FIRST — signal graceful shutdown
-            # (e.g. aiogram's stop_polling) trước khi cancel task
+            # Không delegate stop() cho InterfaceRegistry ở đây nữa để tránh coupling
             if name in self._bot_instances:
                 bot = self._bot_instances[name]
                 if hasattr(bot, "stop"):
                     await bot.stop()
-                del self._bot_instances[name]
 
-            # Cancel the running task sau khi bot đã signal stop
             if name in self._tasks:
                 self._tasks[name].cancel()
                 try:
@@ -310,6 +357,10 @@ class BotManager:
                     pass
                 del self._tasks[name]
 
+            # Cleanup instance if desired, or keep it for restart
+            # if name in self._bot_instances:
+            #    del self._bot_instances[name]
+               
             info.status = BotStatus.STOPPED
             info.started_at = None
             await self._publish_bot_event(name, "stopped")
@@ -383,8 +434,8 @@ class BotManager:
         try:
             await asyncio.wait_for(self._stop_all_inner(), timeout=10.0)
         except asyncio.TimeoutError:
-            logger.warning("Timeout stopping bots, force cancelling tasks...")
-            # Force cancel tất cả task còn lại
+            logger.warning("Timeout stopping bots, force cancelling local tasks...")
+            # Fallback local tasks
             for name, task in list(self._tasks.items()):
                 task.cancel()
             self._tasks.clear()

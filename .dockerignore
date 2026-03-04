@@ -1,0 +1,17 @@
+# Bỏ qua các thư mục không cần thiết cho Docker context
+.git
+.gitignore
+.mypy_cache
+.pytest_cache
+.ruff_cache
+.env
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+agent.egg-info/
+docs/
+tests/
+test_workspace/
+note/
+

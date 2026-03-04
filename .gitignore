@@ -12,3 +12,4 @@ __pycache__/
 local/
 test.py
 test_workspace/
+note/

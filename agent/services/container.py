@@ -13,6 +13,7 @@ from agent.services.scheduler import SchedulerService
 from agent.services.secret_store import SecretStore
 from agent.services.user_store import UserStore
 from agent.runtime.interface_registry import InterfaceRegistry
+from agent.tools.bash_tools.manager import TerminalSessionManager
 
 logger = logging.getLogger(__name__)
 
@@ -70,5 +71,9 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
     ServiceRegistry.register(BotManager, bot_manager)
     ServiceRegistry.register(SchedulerService, scheduler)
     ServiceRegistry.register(InterfaceRegistry, interface_registry)
+    
+    # Session manager dùng chung cho các BashToolkits
+    terminal_session_manager = TerminalSessionManager()
+    ServiceRegistry.register(TerminalSessionManager, terminal_session_manager)
 
     logger.info("Service container initialized successfully.")

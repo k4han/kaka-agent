@@ -9,6 +9,7 @@ Architecture:
 
 import logging
 import uuid
+import zoneinfo
 from datetime import datetime, timedelta
 from typing import Protocol, runtime_checkable, Callable, Any
 
@@ -25,16 +26,6 @@ from agent.services.scheduler_storage import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-# ── Notification Protocol ────────────────────────────────────
-
-
-@runtime_checkable
-class NotificationCallback(Protocol):
-    """Protocol for sending notifications to users."""
-
-    async def send_notification(self, chat_id: str, message: str) -> None: ...
 
 
 # ── Scheduler Service ────────────────────────────────────────
@@ -57,8 +48,6 @@ class SchedulerService:
         self.storage = create_scheduler_storage(backend, db_path=db_path)
 
         self._scheduler: AsyncIOScheduler | None = None
-        self._notifiers: dict[str, NotificationCallback] = {}
-        self.facade = None  # Lazy-created shared facade for job execution
         self._agent_factory = agent_factory
         self._event_bus = event_bus
         self._started = False
@@ -77,15 +66,16 @@ class SchedulerService:
         # Initialize Storage (create tables, etc.)
         await self.storage.start()
 
-        # Create & start APScheduler
-        self._scheduler = AsyncIOScheduler()
+        # Create & start APScheduler với đúng timezone
+        tz = zoneinfo.ZoneInfo(settings.scheduler.timezone)
+        self._scheduler = AsyncIOScheduler(timezone=tz)
         self._scheduler.start()
 
         # Restore persisted jobs
         await self._restore_jobs()
 
         self._started = True
-        logger.info("SchedulerService started")
+        logger.info("SchedulerService started (timezone=%s)", settings.scheduler.timezone)
 
     async def stop(self) -> None:
         """Stop scheduler service."""
@@ -97,22 +87,8 @@ class SchedulerService:
 
         await self.storage.stop()
 
-        self.facade = None
         self._started = False
         logger.info("SchedulerService stopped")
-
-    # ── Notifier Management ──────────────────────────────────
-
-    def register_notifier(
-        self, interface_type: str, callback: NotificationCallback
-    ) -> None:
-        """Register notification callback for an interface type."""
-        self._notifiers[interface_type] = callback
-        logger.info("Registered notifier for '%s'", interface_type)
-
-    def unregister_notifier(self, interface_type: str) -> None:
-        """Unregister notifier."""
-        self._notifiers.pop(interface_type, None)
 
     # ── Job Management (public API) ──────────────────────────
 
@@ -127,9 +103,28 @@ class SchedulerService:
         description: str = "",
     ) -> str:
         """Create a new scheduled job."""
+        # Enforce max_jobs_per_user
+        existing = await self.storage.list_active_tasks(user_id, chat_id)
+        max_jobs = settings.scheduler.max_jobs_per_user
+        if len(existing) >= max_jobs:
+            raise ValueError(
+                f"Bạn đã đạt giới hạn {max_jobs} scheduled jobs. "
+                f"Vui lòng hủy jobs cũ trước khi tạo mới."
+            )
+
         job_id = f"sched_{uuid.uuid4().hex[:12]}"
         thread_id = f"sched_{job_id}"
-        now = datetime.now().isoformat()
+        now = datetime.now()
+        now_iso = now.isoformat()
+
+        # Tính next_run_time ngay lúc tạo job
+        if schedule_type == "once":
+            delay = schedule_params.get("delay_minutes", 0)
+            next_run_time = (now + timedelta(minutes=delay)).isoformat()
+        elif schedule_type == "interval":
+            next_run_time = (now + timedelta(**schedule_params)).isoformat()
+        else:  # cron: APScheduler tự tính
+            next_run_time = None
 
         task_meta = ScheduledTask(
             job_id=job_id,
@@ -141,7 +136,8 @@ class SchedulerService:
             schedule_type=schedule_type,
             schedule_params=schedule_params,
             description=description,
-            created_at=now,
+            created_at=now_iso,
+            next_run_time=next_run_time,
         )
 
         # Persist to Storage
@@ -289,70 +285,101 @@ class SchedulerService:
 
         logger.info("Executing scheduled job %s: %s", job_id, task.task)
 
+        # 1. Tạo block AgentFacade cho job này (Isolated)
+        if not self._agent_factory:
+            logger.error("agent_factory not provided to SchedulerService, cannot execute job %s", job_id)
+            return
+            
+        facade = self._agent_factory()
+
+        # Dùng scheduler job_id riêng biệt chạy agent (để quá trình reasoning list_tool không ô nhiễm log user chat)
+        job_thread_id = f"sched_exec_{job_id}"
+        
+        user_thread_id = task.chat_id if task.user_id == "dashboard" else task.user_id
+
         try:
-            # Lazy-create shared facade
-            if self.facade is None:
-                if self._agent_factory:
-                    self.facade = self._agent_factory()
-                else:
-                    raise RuntimeError("agent_factory not provided to SchedulerService")
-
-            effective_thread_id = task.chat_id if task.user_id == "dashboard" else task.user_id
-
-            # Timeout 5 phút cho mỗi job execution
-            import asyncio # Added import for asyncio.TimeoutError
-            try:
-                response = await asyncio.wait_for(
-                    self.facade.chat(task.task, thread_id=effective_thread_id),
-                    timeout=300.0,
-                )
-            except asyncio.TimeoutError:
-                logger.error("Job %s timed out after 300s", job_id)
-                notifier = self._notifiers.get(task.interface_type)
-                if notifier:
-                    try:
-                        await notifier.send_notification(
-                            task.chat_id,
+            import asyncio
+            response = await asyncio.wait_for(
+                facade.run_task_isolated(task.task, thread_id=job_thread_id),
+                timeout=300.0,
+            )
+        except asyncio.TimeoutError:
+            logger.error("Job %s timed out after 300s", job_id)
+            await self._publish_event(
+                Event(
+                    type="send-notification",
+                    data={
+                        "interface_type": task.interface_type,
+                        "chat_id": task.chat_id,
+                        "message": (
                             f"⏰ Scheduled task timeout: "
                             f"{task.description or task.task[:80]}\n"
-                            f"Job bị hủy sau 5 phút.",
-                        )
-                    except Exception:
-                        pass
-                # Update status for one-shot jobs even on timeout
-                if task.schedule_type == "once":
-                    await self.storage.update_task_status(job_id, False)
-                return
-
-            # Send notification
-            notifier = self._notifiers.get(task.interface_type)
-            if notifier:
-                header = f"📅 **Scheduled Task**: {task.description or task.task[:80]}\n\n"
-                await notifier.send_notification(task.chat_id, header + response)
-            else:
-                logger.warning(
-                    "No notifier for interface '%s', result dropped",
-                    task.interface_type,
+                            f"Job bị hủy sau 5 phút."
+                        ),
+                    },
                 )
-
-        except Exception as e:
-            logger.error(
-                "Failed to execute job %s: %s", job_id, e, exc_info=True
             )
-            notifier = self._notifiers.get(task.interface_type)
-            if notifier:
-                try:
-                    await notifier.send_notification(
-                        task.chat_id,
-                        f"❌ Scheduled task thất bại: "
-                        f"{task.description or task.task[:80]}\nLỗi: {e}",
-                    )
-                except Exception:
-                    logger.error("Failed to send error notification", exc_info=True)
+            if task.schedule_type == "once":
+                await self.storage.update_task_status(job_id, False)
+            return
+        except Exception as e:
+            logger.error("Failed to execute job %s: %s", job_id, e, exc_info=True)
+            await self._publish_event(
+                Event(
+                    type="send-notification",
+                    data={
+                        "interface_type": task.interface_type,
+                        "chat_id": task.chat_id,
+                        "message": (
+                            f"❌ Scheduled task thất bại: "
+                            f"{task.description or task.task[:80]}\n"
+                            f"Lỗi: {e}"
+                        ),
+                    },
+                )
+            )
+            return
 
-        # Auto-deactivate one-shot jobs
+        # 3. Inject message vào user's thread (nơi cài đặt lịch)
+        try:
+            await facade.inject_exchange(
+                human_content=f"[Scheduled Task] {task.task}",
+                ai_content=response,
+                thread_id=user_thread_id,
+                # Metadata pass qua để có thể được dùng bởi checkpointer (tuỳ nhu cầu của tools)
+                user_id=task.user_id,
+                interface_type=task.interface_type,
+                chat_id=task.chat_id
+            )
+        except Exception as e:
+            # Drop silent log nếu inject fail (ví dụ memory saver lỗi nào đó), 
+            # vẫn tiếp tục gửi notifier tới enduser
+            logger.warning("inject_exchange failed for job %s vào thread %s: %s", job_id, user_thread_id, e)
+
+        # 4. Gửi notification message thông báo lên ứng dụng cuối cho user
+        header = f"📅 **Scheduled Task**: {task.description or task.task[:80]}\n\n"
+        await self._publish_event(
+            Event(
+                type="send-notification",
+                data={
+                    "interface_type": task.interface_type,
+                    "chat_id": task.chat_id,
+                    "message": header + response,
+                },
+            )
+        )
+
+        # Cập nhật trạng thái sau khi chạy
         if task.schedule_type == "once":
+            # One-shot: deactivate sau khi chạy
             await self.storage.update_task_status(job_id, False)
+        elif task.schedule_type == "interval":
+            # Cập nhật next_run_time = bây giờ + interval
+            try:
+                next_run = datetime.now() + timedelta(**task.schedule_params)
+                await self.storage.update_next_run_time(job_id, next_run.isoformat())
+            except Exception as e:
+                logger.warning("Could not update next_run_time for %s: %s", job_id, e)
 
     # ── Internal Helpers ─────────────────────────────────────
 
@@ -360,41 +387,45 @@ class SchedulerService:
         """Restore active jobs from storage at startup."""
         active_tasks = await self.storage.list_all_active_tasks()
         restored = 0
-        skipped_once = []
+        skipped_stale = []
 
+        now = datetime.now()
         for task in active_tasks:
-            # Skip expired one-shot jobs (run_date passed)
-            if task.schedule_type == "once":
-                # APScheduler's DateTrigger logic: if run_date < now, it won't run.
-                # However, we need to check if we should deactivate it in DB.
-                # In previous code, it used a heuristic (if not restored, it's stale).
-                # Actually, simple logic: try to add. If APScheduler refuses (because past), handle it?
-                # APScheduler logs warning for missed jobs but might run them if misfire_grace_time set.
-                # Previous logic manually checked.
-
-                # Check run time manually
-                delay = task.schedule_params.get("delay_minutes", 0)
-                # created_at is string isoformat
-                try:
-                    created_dt = datetime.fromisoformat(task.created_at)
-                    run_date = created_dt + timedelta(minutes=delay)
-                    if datetime.now() > run_date:
-                        skipped_once.append(task.job_id)
-                        continue
-                except Exception:
-                    pass
+            if task.schedule_type in ("once", "interval"):
+                # Kiểm tra dựa trên next_run_time (chính xác hơn cách cũ)
+                next_run_str = task.next_run_time
+                if next_run_str:
+                    try:
+                        next_run_dt = datetime.fromisoformat(next_run_str)
+                        if task.schedule_type == "once" and now > next_run_dt:
+                            # One-shot đã qua hạn, bỏ qua
+                            skipped_stale.append(task.job_id)
+                            continue
+                        # Interval: next_run_time vẫn trong tương lai, giữ lại
+                    except Exception:
+                        pass
+                elif task.schedule_type == "once":
+                    # Không có next_run_time (record cũ): fallback tính từ created_at
+                    try:
+                        delay = task.schedule_params.get("delay_minutes", 0)
+                        created_dt = datetime.fromisoformat(task.created_at)
+                        run_date = created_dt + timedelta(minutes=delay)
+                        if now > run_date:
+                            skipped_stale.append(task.job_id)
+                            continue
+                    except Exception:
+                        pass
 
             self._add_apscheduler_job(task)
             logger.info("Restored scheduled job %s", task.job_id)
             restored += 1
 
         # Deactivate stale one-shot jobs
-        for job_id in skipped_once:
+        for job_id in skipped_stale:
             await self.storage.update_task_status(job_id, False)
 
-        if skipped_once:
-            logger.info("Deactivated %d stale one-shot job(s)", len(skipped_once))
-
+        if skipped_stale:
+            logger.info("Deactivated %d stale job(s)", len(skipped_stale))
         if restored:
             logger.info("Restored %d scheduled job(s)", restored)
 
@@ -405,43 +436,37 @@ class SchedulerService:
 
         if task.schedule_type == "cron":
             trigger = CronTrigger(**task.schedule_params)
-        elif task.schedule_type == "interval":
-            # Start date = now + interval (don't fire immediately)
-            interval_delta = timedelta(**task.schedule_params)
-            trigger = IntervalTrigger(
-                **task.schedule_params,
-                start_date=datetime.now() + interval_delta,
-            )
-        elif task.schedule_type == "once":
-            # Calculate run_date based on created_at + delay
-            # Note: Previous code used datetime.now() + delay which causes it to reschedule
-            # relative to restart time, effectively extending logic.
-            # But correct logic should be relative to creation time.
-            # However, previous logic was:
-            # trigger = DateTrigger(run_date=run_date) where run_date = now + delay.
-            # Wait, if we restore, we want to run at original scheduled time?
-            # Or is 'once' meant to be relative to WHEN ADDED?
-            # If I restart, 'once' job should still run at Target Time.
-            # Metadata has 'created_at'.
-            # My previous code (in restore) checked `created_dt + delay`.
-            # BUT _add_apscheduler_job implementation in previous code:
-            #     run_date = datetime.now() + timedelta(minutes=delay)
-            # This was BUGGY in previous code! It resets the timer on every restart!
-            # Let's FIX it to be relative to created_at if possible, or keep simple?
-            # Implementation plan said "Refactor", not "Fix logic bugs", but I should do it right.
-            # Actually, `schedule_params` for `once` in previous code only had `delay_minutes`.
-            # If I want it to be persistent, I should have stored target `run_date`.
-            # Since I can't change data model easily without migration, implies I have to stick to...
-            # Wait, `created_at` IS stored.
 
-            try:
-                created_dt = datetime.fromisoformat(task.created_at)
-                delay = task.schedule_params.get("delay_minutes", 0)
-                run_date = created_dt + timedelta(minutes=delay)
-                trigger = DateTrigger(run_date=run_date)
-            except Exception:
-                # Fallback if created_at parse fails (shouldn't happen)
-                trigger = DateTrigger(run_date=datetime.now() + timedelta(minutes=5))
+        elif task.schedule_type == "interval":
+            # Dùng next_run_time từ DB làm start_date (chính xác qua các lần restart)
+            interval_delta = timedelta(**task.schedule_params)
+            if task.next_run_time:
+                try:
+                    start_date = datetime.fromisoformat(task.next_run_time)
+                except Exception:
+                    start_date = datetime.now() + interval_delta
+            else:
+                # Fallback cho records cũ không có next_run_time
+                start_date = datetime.now() + interval_delta
+            trigger = IntervalTrigger(**task.schedule_params, start_date=start_date)
+
+        elif task.schedule_type == "once":
+            # Dùng next_run_time từ DB (cũ: tính từ created_at + delay)
+            if task.next_run_time:
+                try:
+                    run_date = datetime.fromisoformat(task.next_run_time)
+                except Exception:
+                    run_date = datetime.now() + timedelta(minutes=5)
+            else:
+                # Fallback cho records cũ
+                try:
+                    created_dt = datetime.fromisoformat(task.created_at)
+                    delay = task.schedule_params.get("delay_minutes", 0)
+                    run_date = created_dt + timedelta(minutes=delay)
+                except Exception:
+                    run_date = datetime.now() + timedelta(minutes=5)
+            trigger = DateTrigger(run_date=run_date)
+
         else:
             logger.error("Unknown schedule type: %s", task.schedule_type)
             return

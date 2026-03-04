@@ -39,10 +39,11 @@ class ScheduledTask:
     task: str
     thread_id: str
     schedule_type: str  # "cron", "interval", or "once"
-    schedule_params: dict  # {"hour": 8} or {"minutes": 30} or {"delay_minutes": 5}
+    schedule_params: dict  # {"hour": 8} or {"minutes": 30}
     description: str
     created_at: str
     is_active: bool = True
+    next_run_time: Optional[str] = None  # ISO datetime string của lần chạy tiếp theo
 
     def to_dict(self) -> dict:
         """Convert to dictionary for API responses."""
@@ -58,6 +59,7 @@ class ScheduledTask:
             "description": self.description,
             "created_at": self.created_at,
             "is_active": self.is_active,
+            "next_run_time": self.next_run_time,
         }
 
     @classmethod
@@ -65,7 +67,7 @@ class ScheduledTask:
         """Convert SQLite row (or dict-like) to ScheduledTask."""
         # Handle aiosqlite.Row or dict
         if isinstance(row, sqlite3.Row) or hasattr(row, "keys"):
-            # Access by name
+            keys = row.keys() if hasattr(row, "keys") else []
             return cls(
                 job_id=row["job_id"],
                 user_id=row["user_id"],
@@ -78,10 +80,10 @@ class ScheduledTask:
                 description=row["description"],
                 created_at=row["created_at"],
                 is_active=bool(row["is_active"]),
+                next_run_time=row["next_run_time"] if "next_run_time" in keys else None,
             )
         else:
-            # Fallback for tuple/list if needed (order matters)
-            # job_id, user_id, interface_type, chat_id, task, thread_id, schedule_type, schedule_params, description, created_at, is_active
+            # Fallback for tuple/list (order: job_id..is_active, next_run_time optional)
             return cls(
                 job_id=row[0],
                 user_id=row[1],
@@ -94,6 +96,7 @@ class ScheduledTask:
                 description=row[8],
                 created_at=row[9],
                 is_active=bool(row[10]),
+                next_run_time=row[11] if len(row) > 11 else None,
             )
 
 
@@ -147,6 +150,11 @@ class TaskStorage(ABC):
         """Update task active status."""
         pass
 
+    @abstractmethod
+    async def update_next_run_time(self, job_id: str, next_run_time: Optional[str]) -> None:
+        """Update next_run_time for a task."""
+        pass
+
 
 # ── SQLite Implementation ────────────────────────────────────
 
@@ -158,7 +166,7 @@ class SQLiteTaskStorage(TaskStorage):
         self._db_path = db_path
 
     async def start(self) -> None:
-        """Create table if not exists."""
+        """Create table if not exists, migrate schema if needed."""
         Path(self._db_path).parent.mkdir(parents=True, exist_ok=True)
         async with aiosqlite.connect(self._db_path) as db:
             await db.execute("""
@@ -173,9 +181,18 @@ class SQLiteTaskStorage(TaskStorage):
                     schedule_params TEXT NOT NULL,
                     description TEXT DEFAULT '',
                     created_at TEXT NOT NULL,
-                    is_active INTEGER DEFAULT 1
+                    is_active INTEGER DEFAULT 1,
+                    next_run_time TEXT DEFAULT NULL
                 )
             """)
+            # Migration: thêm cột next_run_time cho bảng đã tồn tại
+            try:
+                await db.execute(
+                    "ALTER TABLE scheduled_tasks ADD COLUMN next_run_time TEXT DEFAULT NULL"
+                )
+                logger.info("Migrated scheduled_tasks: added next_run_time column")
+            except Exception:
+                pass  # Column đã tồn tại, bỏ qua
             await db.commit()
 
     async def stop(self) -> None:
@@ -187,8 +204,8 @@ class SQLiteTaskStorage(TaskStorage):
             await db.execute(
                 """INSERT INTO scheduled_tasks
                    (job_id, user_id, interface_type, chat_id, task, thread_id,
-                    schedule_type, schedule_params, description, created_at, is_active)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    schedule_type, schedule_params, description, created_at, is_active, next_run_time)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     t.job_id,
                     t.user_id,
@@ -201,6 +218,7 @@ class SQLiteTaskStorage(TaskStorage):
                     t.description,
                     t.created_at,
                     1,
+                    t.next_run_time,
                 ),
             )
             await db.commit()
@@ -257,6 +275,14 @@ class SQLiteTaskStorage(TaskStorage):
             )
             await db.commit()
 
+    async def update_next_run_time(self, job_id: str, next_run_time: Optional[str]) -> None:
+        async with aiosqlite.connect(self._db_path) as db:
+            await db.execute(
+                "UPDATE scheduled_tasks SET next_run_time = ? WHERE job_id = ?",
+                (next_run_time, job_id),
+            )
+            await db.commit()
+
 
 
 # ── Postgres Implementation ──────────────────────────────────
@@ -270,7 +296,7 @@ class PostgresTaskStorage(TaskStorage):
         self._pool: Optional[Any] = None  # AsyncConnectionPool
 
     async def start(self) -> None:
-        """Initialize pool and create table."""
+        """Initialize pool and create table, migrate schema if needed."""
         if AsyncConnectionPool is None:
             raise ImportError("psycopg-pool not installed. Run: uv add \"psycopg[binary]\" psycopg-pool")
 
@@ -293,9 +319,18 @@ class PostgresTaskStorage(TaskStorage):
                     schedule_params TEXT NOT NULL,
                     description TEXT DEFAULT '',
                     created_at TEXT NOT NULL,
-                    is_active BOOLEAN DEFAULT TRUE
+                    is_active BOOLEAN DEFAULT TRUE,
+                    next_run_time TEXT DEFAULT NULL
                 )
             """)
+            # Migration: thêm cột next_run_time nếu chưa có
+            try:
+                await conn.execute(
+                    "ALTER TABLE scheduled_tasks ADD COLUMN IF NOT EXISTS next_run_time TEXT DEFAULT NULL"
+                )
+                logger.info("Migrated scheduled_tasks: added next_run_time column (postgres)")
+            except Exception:
+                pass  # Column đã tồn tại
             await conn.commit()
 
     async def stop(self) -> None:
@@ -308,13 +343,14 @@ class PostgresTaskStorage(TaskStorage):
             await conn.execute(
                 """INSERT INTO scheduled_tasks
                    (job_id, user_id, interface_type, chat_id, task, thread_id,
-                    schedule_type, schedule_params, description, created_at, is_active)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    schedule_type, schedule_params, description, created_at, is_active, next_run_time)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                    ON CONFLICT (job_id) DO UPDATE SET
                     task=EXCLUDED.task,
                     schedule_params=EXCLUDED.schedule_params,
                     description=EXCLUDED.description,
-                    is_active=EXCLUDED.is_active
+                    is_active=EXCLUDED.is_active,
+                    next_run_time=EXCLUDED.next_run_time
                 """,
                 (
                     t.job_id,
@@ -328,6 +364,7 @@ class PostgresTaskStorage(TaskStorage):
                     t.description,
                     t.created_at,
                     t.is_active,
+                    t.next_run_time,
                 ),
             )
             await conn.commit()
@@ -376,6 +413,14 @@ class PostgresTaskStorage(TaskStorage):
             await conn.execute(
                 "UPDATE scheduled_tasks SET is_active = %s WHERE job_id = %s",
                 (is_active, job_id),
+            )
+            await conn.commit()
+
+    async def update_next_run_time(self, job_id: str, next_run_time: Optional[str]) -> None:
+        async with self._pool.connection() as conn:
+            await conn.execute(
+                "UPDATE scheduled_tasks SET next_run_time = %s WHERE job_id = %s",
+                (next_run_time, job_id),
             )
             await conn.commit()
 

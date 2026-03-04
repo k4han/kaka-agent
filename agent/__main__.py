@@ -22,8 +22,6 @@ from agent.services.scheduler import SchedulerService
 
 # Import interfaces
 from agent.dashboard.interface import DashboardInterface
-from agent.interfaces.messenger.telegram import create_telegram_bot
-from agent.interfaces.messenger.discord import create_discord_bot
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -32,18 +30,14 @@ async def shutdown(interface_registry, bot_manager, scheduler):
     """Gracefully shutdown the application."""
     logger.info("Bắt đầu tắt ứng dụng an toàn (Graceful shutdown)...")
     
-    # 1. Stop all interfaces (Dashboard, v.v., KHÔNG bao gồm bots)
+    # 1. Stop all interfaces (Dashboard, Telegram, Discord...)
     if interface_registry:
         await interface_registry.teardown_all()
     
-    # Lấy danh sách checkpointers TRƯỚC khi dừng bots
+    # Lấy danh sách checkpointers TRƯỚC khi dọn dẹp biến, dù bot_manager đã không còn chạy task riêng
     checkpointers_to_close = []
     if bot_manager:
         checkpointers_to_close = bot_manager.get_all_checkpoints()
-
-    # 2. Stop bots via BotManager (Nguồn duy nhất quản lý bots)
-    if bot_manager:
-        await bot_manager.stop_all()
     
     # 3. Stop scheduler
     if scheduler:
@@ -67,9 +61,11 @@ async def shutdown(interface_registry, bot_manager, scheduler):
 
     # 5. Close terminal sessions để tránh zombie processes
     try:
-        from agent.tools.bash import session_manager
-        session_manager.close_all_sessions()
-        logger.info("🖥️ Closed all terminal sessions")
+        from agent.tools.bash_tools.manager import TerminalSessionManager
+        if ServiceRegistry.has(TerminalSessionManager):
+            session_manager = ServiceRegistry.get(TerminalSessionManager)
+            session_manager.close_all_sessions()
+            logger.info("🖥️ Closed all terminal sessions")
     except Exception:
         pass
         
@@ -79,7 +75,7 @@ async def shutdown_and_stop_loop(interface_registry, bot_manager, scheduler):
     """Shutdown all services and stop the event loop."""
     await shutdown(interface_registry, bot_manager, scheduler)
 
-async def main():
+async def run_agent():
     logger.info("🚀 Khởi động Kaka-Agent v2...")
     
     # 1. Khởi tạo Core Services
@@ -91,7 +87,7 @@ async def main():
     scheduler = ServiceRegistry.get(SchedulerService)
     
     # 1.1 Chuyển working directory
-    working_dir = Path(config_store.get("agent.working_dir", settings.working_dir)).expanduser().resolve()
+    working_dir = Path(config_store.get("agent.working_dir") or config_store.get("working_dir")).expanduser().resolve()
     if working_dir.is_dir():
         os.chdir(working_dir)
         logger.info(f"📂 Working directory: {working_dir}")
@@ -104,37 +100,47 @@ async def main():
         logger.info("⏰ Scheduler service started")
     except Exception as e:
         logger.warning(f"⚠️ Khởi động scheduler thất bại: {e}")
-
+    
     # 2. Đăng ký & Khởi chạy các Interfaces
     # 2.1 Dashboard
-    dashboard_enabled = True # Luôn chạy dashboard trừ khi bị cấm
-    if dashboard_enabled:
+    # dashboard_enabled = True # Luôn chạy dashboard trừ khi bị cấm
+    dasboard_config = config_store.get("dashboard", {})
+    if dasboard_config.get("enabled"):
         dashboard = DashboardInterface(
-            host=config_store.get("dashboard.host", settings.dashboard.host),
-            port=config_store.get("dashboard.port", settings.dashboard.port),
-            provider=config_store.get("agent.default_provider", getattr(settings, "default_provider", None)),
+            host=config_store.get("dashboard.host"),
+            port=config_store.get("dashboard.port"),
+            provider=config_store.get("agent.default_provider") or config_store.get("default_provider"),
             config_store=config_store,
         )
         await interface_registry.register("dashboard", dashboard, auto_start=True)
 
     # 2.2 Bots
-    bots_config = config_store.get("bots", {})
     
     # Telegram
-    telegram_config = bots_config.get("telegram", {})
-    if telegram_config.get("enabled"):
-        telegram_token = telegram_config.get("token")
-        if telegram_token:
-            bot_manager.register("telegram", create_telegram_bot, token=telegram_token)
-            await bot_manager.start("telegram")
+    if config_store.get("bots.telegram.enabled"):
+        try:
+            bot_manager.register("telegram", working_dir=str(working_dir))
+            # Thay vì để BotManager start rồi tự đẩy vào InterfaceRegistry
+            # ở đây caller nắm luồng điều hướng
+            bot_instance = bot_manager.get_bot("telegram")
+            if bot_instance:
+                # Báo cho InterfaceRegistry chạy Task ngầm (polling API)
+                await interface_registry.register("telegram", bot_instance, auto_start=True)
+                # Báo cho BotManager biết là bot đã bắt đầu
+                await bot_manager.start("telegram")
+        except ValueError as e:
+            logger.warning(f"⚠️ Telegram bot: {e}")
 
     # Discord
-    discord_config = bots_config.get("discord", {})
-    if discord_config.get("enabled"):
-        discord_token = discord_config.get("token")
-        if discord_token:
-            bot_manager.register("discord", create_discord_bot, token=discord_token)
-            await bot_manager.start("discord")
+    if config_store.get("bots.discord.enabled"):
+        try:
+            bot_manager.register("discord", working_dir=str(working_dir))
+            bot_instance = bot_manager.get_bot("discord")
+            if bot_instance:
+                await interface_registry.register("discord", bot_instance, auto_start=True)
+                await bot_manager.start("discord")
+        except ValueError as e:
+            logger.warning(f"⚠️ Discord bot: {e}")
                 
     # 3. Handle Signals & Run Forever
     loop = asyncio.get_running_loop()
@@ -157,8 +163,12 @@ async def main():
         logger.info("Nhận tín hiệu dừng, bắt đầu graceful shutdown...")
         await shutdown(interface_registry, bot_manager, scheduler)
 
-if __name__ == "__main__":
+def main():
+    """Synchronous entry point for the CLI."""
     try:
-        asyncio.run(main())
+        asyncio.run(run_agent())
     except KeyboardInterrupt:
         logger.info("Forced shutdown (KeyboardInterrupt).")
+
+if __name__ == "__main__":
+    main()

@@ -102,6 +102,11 @@ def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
             "default_model": "minimaxai/minimax-m2.1",
             "api_key": settings.nvidia_api_key,
             "base_url": "https://integrate.api.nvidia.com/v1",
+        },
+        "local": {
+            "default_model": "qwen3.5",
+            "api_key": "",
+            "base_url": "http://localhost:8080/v1",
         }
     }
 

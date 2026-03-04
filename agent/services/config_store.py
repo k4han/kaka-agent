@@ -117,10 +117,11 @@ class ConfigStore:
 
     def get(self, key: str, default: Any = None) -> Any:
         """Get a configuration value using dot notation.
+        Nếu không có trong yaml và secret, sẽ tự động tra cứu fallback từ settings.
         
         Args:
             key: Key in dot notation (e.g., 'bots.telegram.token')
-            default: Default value if key not found
+            default: Custom default override (hiếm khi dùng)
             
         Returns:
             Configuration value
@@ -132,7 +133,27 @@ class ConfigStore:
             if isinstance(value, dict) and k in value:
                 value = value[k]
             else:
-                return default
+                value = None
+                break
+
+        # Override by settings dynamically if not exist in yaml/secrets
+        if value is None:
+            # Tra cứu trên settings
+            from agent.config import settings
+            val_from_settings = settings
+            try:
+                for k in keys:
+                    if hasattr(val_from_settings, k):
+                        val_from_settings = getattr(val_from_settings, k)
+                    elif isinstance(val_from_settings, dict) and k in val_from_settings:
+                        val_from_settings = val_from_settings[k]
+                    else:
+                        raise AttributeError
+                return val_from_settings
+            except AttributeError:
+                pass
+                
+            return default
 
         return value
 

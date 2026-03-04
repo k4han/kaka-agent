@@ -56,7 +56,6 @@ class TelegramBot(BaseMessengerBot):
         recursion_limit: Optional[int] = None,
         config_store=None,
         secret_store=None,
-        bot_manager=None,
     ):
         """Initialize TelegramBot.
 
@@ -68,7 +67,6 @@ class TelegramBot(BaseMessengerBot):
             recursion_limit: Max recursion for agent
             config_store: Injected ConfigStore instance
             secret_store: Injected SecretStore instance
-            bot_manager: Injected BotManager instance
         """
         super().__init__(
             provider=provider,
@@ -76,7 +74,6 @@ class TelegramBot(BaseMessengerBot):
             working_dir=working_dir,
             recursion_limit=recursion_limit,
             config_store=config_store,
-            bot_manager=bot_manager,
         )
 
         self._bot_name = "telegram"
@@ -205,6 +202,19 @@ class TelegramBot(BaseMessengerBot):
                     has_final_status = True
                 final_text = last_msg.content or ""
             elif event_type == "tool_call":
+                # Hiển thị text response (nếu có) trước danh sách tool
+                ai_text = ""
+                if isinstance(last_msg.content, str):
+                    ai_text = last_msg.content.strip()
+                elif isinstance(last_msg.content, list):
+                    # content có thể là list[dict] với type="text"
+                    ai_text = " ".join(
+                        part.get("text", "")
+                        for part in last_msg.content
+                        if isinstance(part, dict) and part.get("type") == "text"
+                    ).strip()
+                if ai_text:
+                    status_lines.append(f"\n💬 {ai_text}")
                 # Thêm dòng cho mỗi tool đang gọi
                 for name in tool_names:
                     status_lines.append(f"🔧 {name}")
@@ -316,8 +326,6 @@ class TelegramBot(BaseMessengerBot):
         self._running = True
 
         # Đăng ký với scheduler để nhận notification
-        self._register_scheduler_notifier()
-
         try:
             await self._dp.start_polling(self._bot)
         finally:

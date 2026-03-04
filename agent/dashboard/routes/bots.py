@@ -49,7 +49,7 @@ async def start_bot(name: str):
 
     try:
         # Ensure bot is registered (BotManager handles factory selection + token lookup)
-        bot_manager.ensure_registered(
+        bot_manager.register(
             name,
             provider=_provider,
             model=_model,

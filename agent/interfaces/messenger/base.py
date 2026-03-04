@@ -32,7 +32,6 @@ class BaseMessengerBot(BaseInterface):
         working_dir: str = ".",
         recursion_limit: Optional[int] = None,
         config_store=None,
-        bot_manager=None,
     ):
         """Initialize BaseMessengerBot.
         
@@ -42,7 +41,6 @@ class BaseMessengerBot(BaseInterface):
             working_dir: Working directory for file operations
             recursion_limit: Max recursion for agent
             config_store: Injected ConfigStore instance
-            bot_manager: Injected BotManager instance
         """
         self._config_store = config_store
 
@@ -67,9 +65,6 @@ class BaseMessengerBot(BaseInterface):
             model=self.model,
             working_dir=self.working_dir,
         )
-
-        # Bot manager reference
-        self._bot_manager = bot_manager
 
         # Bot name for identification
         self._bot_name: str = "base"
@@ -113,9 +108,18 @@ class BaseMessengerBot(BaseInterface):
         try:
             response = await self.facade.chat(message, thread_id=user_id, **metadata)
 
-            # Increment message count
-            if self._bot_manager:
-                self._bot_manager.increment_message_count(self._bot_name)
+            # Publish event to increment message count
+            try:
+                from agent.services.event_bus import get_event_bus, Event
+                event_bus = get_event_bus()
+                if event_bus:
+                    # Non-blocking publish with asyncio.create_task if needed, or await directly?
+                    # Since process_message is async, we can await
+                    await event_bus.publish(
+                        Event(type="bot_message_processed", data={"bot_name": self._bot_name})
+                    )
+            except Exception as ev_err:
+                logger.warning(f"Failed to publish message processed event: {ev_err}")
 
             return response
 
@@ -129,9 +133,16 @@ class BaseMessengerBot(BaseInterface):
         async for event in self.facade.stream_chat(message, thread_id=user_id, **metadata):
             yield event
 
-        # Increment message count sau khi stream xong
-        if self._bot_manager:
-            self._bot_manager.increment_message_count(self._bot_name)
+        # Publish event to increment message count sau khi stream xong
+        try:
+            from agent.services.event_bus import get_event_bus, Event
+            event_bus = get_event_bus()
+            if event_bus:
+                await event_bus.publish(
+                    Event(type="bot_message_processed", data={"bot_name": self._bot_name})
+                )
+        except Exception as ev_err:
+            logger.warning(f"Failed to publish message processed event: {ev_err}")
 
     @staticmethod
     def classify_stream_event(last_msg) -> tuple[str, list[str]]:
@@ -187,17 +198,3 @@ class BaseMessengerBot(BaseInterface):
         await self._send_message(chat_id, message)
 
 
-
-    def _register_scheduler_notifier(self) -> None:
-        """Register bot với SchedulerService làm notification callback.
-
-        Gọi trong start() của subclass sau khi bot đã sẵn sàng gửi tin nhắn.
-        """
-        try:
-            from agent.services.scheduler import get_scheduler
-
-            scheduler = get_scheduler()
-            if scheduler.is_started:
-                scheduler.register_notifier(self._bot_name, self)
-        except Exception as e:
-            logger.warning("Could not register scheduler notifier: %s", e)

@@ -165,3 +165,44 @@ class AgentFacade:
         elif isinstance(last_msg, ToolMessage):
             return ("tool_result", [last_msg.name] if hasattr(last_msg, 'name') and last_msg.name else [])
         return ("other", [])
+
+    # ── Scheduled Task Execution ─────────────────────────────
+
+    async def run_task_isolated(self, task: str, thread_id: str, **metadata) -> str:
+        """Chạy một task độc lập (ví dụ: từ scheduler) và trả về text response.
+        
+        Args:
+            task: Câu lệnh/prompt của task.
+            thread_id: ID của thread để chạy task (thường dùng thread_id riêng để isolate history).
+            **metadata: Additional metadata truyền vào config.
+        """
+        logger.info("Running isolated task for thread %s", thread_id)
+        return await self.chat(task, thread_id=thread_id, **metadata)
+
+    async def inject_exchange(
+        self,
+        human_content: str,
+        ai_content: str,
+        thread_id: str,
+        **metadata
+    ) -> None:
+        """Inject cặp HumanMessage và AIMessage trực tiếp vào checkpointer.
+        
+        Dùng để đẩy record tác vụ background (scheduler) vào thread chính của user
+        để user thấy context trong lịch sử chat.
+        """
+        try:
+            logger.info("Injecting background exchange into thread %s", thread_id)
+            config = self.get_runnable_config(thread_id, **metadata)
+            await self.agent.aupdate_state(
+                config=config,
+                values={
+                    "messages": [
+                        HumanMessage(content=human_content),
+                        AIMessage(content=ai_content),
+                    ]
+                },
+            )
+        except Exception as e:
+            logger.error("Failed to inject exchange into thread %s: %s", thread_id, e, exc_info=True)
+            raise

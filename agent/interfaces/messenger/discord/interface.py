@@ -28,7 +28,6 @@ class DiscordBot(BaseMessengerBot):
         recursion_limit: Optional[int] = None,
         config_store=None,
         secret_store=None,
-        bot_manager=None,
     ):
         """Initialize DiscordBot.
         
@@ -40,7 +39,6 @@ class DiscordBot(BaseMessengerBot):
             recursion_limit: Max recursion for agent
             config_store: Injected ConfigStore instance
             secret_store: Injected SecretStore instance
-            bot_manager: Injected BotManager instance
         """
         super().__init__(
             provider=provider,
@@ -48,7 +46,6 @@ class DiscordBot(BaseMessengerBot):
             working_dir=working_dir,
             recursion_limit=recursion_limit,
             config_store=config_store,
-            bot_manager=bot_manager,
         )
 
         self._bot_name = "discord"
@@ -207,8 +204,6 @@ class DiscordBot(BaseMessengerBot):
         self._running = True
 
         # Register with scheduler for notifications
-        self._register_scheduler_notifier()
-
         try:
             await self._client.start(self.token)
         finally:

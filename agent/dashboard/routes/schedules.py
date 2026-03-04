@@ -30,7 +30,7 @@ async def get_schedule(job_id: str):
     from agent.services.scheduler import get_scheduler
 
     scheduler = get_scheduler()
-    task = await scheduler._load_task(job_id)
+    task = await scheduler.storage.get_task(job_id)
     if not task:
         raise HTTPException(status_code=404, detail=f"Schedule '{job_id}' not found")
     return task.to_dict()

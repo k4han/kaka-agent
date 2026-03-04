@@ -41,19 +41,20 @@ class ServiceRegistry:
     _instances: dict[type, Any] = {}
 
     @classmethod
-    def get(cls, service_type: Type[T], **kwargs) -> T:
-        """Lấy singleton instance. Tạo mới nếu chưa có.
+    def get(cls, service_type: Type[T]) -> T:
+        """Lấy singleton instance đã được đăng ký.
         
         Args:
             service_type: Class type cần lấy instance
-            **kwargs: Arguments truyền vào constructor nếu tạo mới
             
         Returns:
             Singleton instance
+            
+        Raises:
+            RuntimeError: Nếu service chưa được khởi tạo và đăng ký.
         """
         if service_type not in cls._instances:
-            cls._instances[service_type] = service_type(**kwargs)
-            logger.debug("Created %s instance", service_type.__name__)
+            raise RuntimeError(f"Service '{service_type.__name__}' is not initialized. Call container.init_services() first.")
         return cls._instances[service_type]
 
     @classmethod

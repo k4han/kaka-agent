@@ -24,14 +24,14 @@ def get_default_tools(
 
     # File management tools
     try:
-        from agent.tools.file import FileToolkit
+        from agent.tools.file_ops import FileToolkit
         tools.extend(FileToolkit(working_dir=root_dir).get_tools())
     except ImportError as e:
         logger.warning("FileToolkit ImportError: %s", e)
 
     # Bash terminal tools
     try:
-        from agent.tools.bash import BashToolkit
+        from agent.tools.bash_tools import BashToolkit
         tools.extend(BashToolkit(working_dir=root_dir).get_tools())
     except ImportError as e:
         logger.warning("BashToolkit ImportError: %s", e)
@@ -45,7 +45,7 @@ def get_default_tools(
 
     # Web tools
     try:
-        from agent.tools.web import WebToolkit
+        from agent.tools.web_tools import WebToolkit
         tools.extend(WebToolkit().get_tools())
     except ImportError as e:
         logger.warning("WebToolkit ImportError: %s", e)
