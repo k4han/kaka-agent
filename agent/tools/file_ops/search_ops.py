@@ -31,7 +31,7 @@ def grep_search(
 ) -> str:
     """
     Search for a string or regex pattern across multiple files.
-    
+
     Args:
         working_dir: Base working directory
         pattern: The string or regex pattern to search for
@@ -41,7 +41,7 @@ def grep_search(
         case_sensitive: If True, search is case-sensitive
         max_results: Maximum number of matches to return (default: 100)
         context_lines: Number of lines to show before and after each match (default: 0)
-        
+
     Returns:
         Formatted search results with file names, line numbers, and matching lines
     """

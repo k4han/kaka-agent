@@ -241,7 +241,7 @@ class UserStore:
 
         with sqlite3.connect(self.db_path) as conn:
             conn.execute(
-                """UPDATE users 
+                """UPDATE users
                    SET password_hash = ?, must_change_password = 0, updated_at = ?
                    WHERE id = ?""",
                 (new_hash, time.time(), user_id),
@@ -255,7 +255,7 @@ class UserStore:
 
     def ensure_admin(self, secret_store=None) -> None:
         """Tạo user admin mặc định nếu chưa có admin nào.
-        
+
         Nếu SecretStore có auth.password_hash cũ → migrate sang bảng users.
         """
         # Kiểm tra đã có admin chưa
@@ -305,10 +305,3 @@ class UserStore:
             logger.info("Default admin user created (password: admin)")
 
 
-# ── Singleton ────────────────────────────────────────────────
-
-
-def get_user_store() -> UserStore:
-    """Lấy singleton UserStore instance."""
-    from agent.services.registry import ServiceRegistry
-    return ServiceRegistry.get(UserStore)

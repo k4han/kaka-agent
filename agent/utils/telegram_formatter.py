@@ -41,7 +41,7 @@ def escape_html(text: str) -> str:
 
 class TelegramHTMLRenderer(HTMLRenderer):
     """Mistune renderer output Telegram-compatible HTML.
-    
+
     Các element không được Telegram hỗ trợ sẽ được convert sang
     dạng tương đương bằng text thuần hoặc các tag được hỗ trợ.
     """
@@ -251,10 +251,10 @@ _telegram_md = _create_telegram_markdown()
 
 def markdown_to_telegram_html(text: str) -> str:
     """Chuyển đổi Markdown text sang Telegram HTML.
-    
+
     Args:
         text: Raw Markdown text từ LLM output
-        
+
     Returns:
         Telegram-compatible HTML string
     """
@@ -287,7 +287,7 @@ _CLOSE_TAGS = re.compile(r"</(pre|blockquote)>", re.IGNORECASE)
 
 def _find_split_point(text: str, max_length: int) -> int:
     """Tìm điểm split tốt nhất trong text, không vượt quá max_length.
-    
+
     Ưu tiên split tại:
     1. Cuối block element (</pre>, </blockquote>)
     2. Dòng trống (\n\n)
@@ -324,7 +324,7 @@ def _find_split_point(text: str, max_length: int) -> int:
 
 def _get_unclosed_tags(chunk: str) -> tuple[list[str], list[str]]:
     """Phân tích tags trong chunk.
-    
+
     Returns:
         Tuple (unmatched_closes, unclosed_opens):
         - unmatched_closes: close tags không có open tương ứng (tag mở ở chunk trước)
@@ -356,7 +356,7 @@ def _get_unclosed_tags(chunk: str) -> tuple[list[str], list[str]]:
 
 def _balance_tags_with_carry(chunk: str) -> tuple[str, list[str]]:
     """Balance tags trong chunk, trả về chunk đã balance và tags carry sang chunk sau.
-    
+
     Returns:
         Tuple (balanced_chunk, carry_tags):
         - balanced_chunk: chunk với closing tags thêm ở cuối
@@ -374,16 +374,16 @@ def _balance_tags_with_carry(chunk: str) -> tuple[str, list[str]]:
 
 def split_html_message(html: str, max_length: int = 4096) -> list[str]:
     """Split HTML message thành các chunks không vượt quá max_length.
-    
+
     Đảm bảo:
     - Không cắt giữa block elements (code blocks, blockquotes)
-    - Mỗi chunk có balanced HTML tags 
+    - Mỗi chunk có balanced HTML tags
     - Ưu tiên split tại paragraph boundaries
-    
+
     Args:
         html: Telegram HTML text (đã convert từ Markdown)
         max_length: Giới hạn ký tự mỗi message (Telegram = 4096)
-        
+
     Returns:
         List các HTML chunks, mỗi chunk ≤ max_length
     """

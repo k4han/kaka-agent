@@ -5,7 +5,6 @@ Xử lý: clear_history, trim_messages, get_thread_history.
 """
 
 import logging
-from typing import Optional
 
 from langchain_core.messages import RemoveMessage, trim_messages
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
@@ -17,13 +16,13 @@ logger = logging.getLogger(__name__)
 
 class MemoryService:
     """Quản lý conversation memory cho agent.
-    
+
     Cần inject compiled agent (có checkpointer) để thao tác trên memory.
     """
 
     def __init__(self, agent=None):
         """Initialize MemoryService.
-        
+
         Args:
             agent: Compiled LangGraph agent with checkpointer
         """
@@ -45,10 +44,11 @@ class MemoryService:
         if not self._agent:
             logger.warning("No agent set for MemoryService")
             return False
-            
+
         try:
-            from agent.core.checkpointer import HybridSqliteSaver
-            if isinstance(self._agent.checkpointer, HybridSqliteSaver):
+            # Dùng duck typing để kiểm tra checkpointer có hỗ trợ adelete_thread hay không
+            # thay vì import trực tiếp HybridSqliteSaver (tránh vi phạm architecture layer)
+            if hasattr(self._agent.checkpointer, "adelete_thread"):
                 await self._agent.checkpointer.adelete_thread(thread_id)
                 logger.info(f"Deleted checkpoint data for thread {thread_id}")
             else:
@@ -72,7 +72,7 @@ class MemoryService:
         """Giới hạn memory bằng cách trim messages cũ."""
         if not self._agent:
             return 0
-            
+
         config = self._get_config(thread_id)
         try:
             state = await self._agent.aget_state(config)

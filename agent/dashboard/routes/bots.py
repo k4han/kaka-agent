@@ -2,7 +2,8 @@
 
 from fastapi import APIRouter, HTTPException
 
-from agent.services.bot_manager import BotStatus, get_bot_manager
+from agent.services.bot_manager import BotManager, BotStatus
+from agent.services.registry import ServiceRegistry
 
 from ..schemas import BotActionResponse
 
@@ -25,7 +26,7 @@ def configure(provider=None, model=None, working_dir=None):
 @router.get("")
 async def list_bots():
     """List all registered bots and their status."""
-    bot_manager = get_bot_manager()
+    bot_manager = ServiceRegistry.get(BotManager)
     bots = bot_manager.get_all_status()
     return {
         "bots": [info.to_dict() for info in bots.values()]
@@ -35,7 +36,7 @@ async def list_bots():
 @router.get("/{name}")
 async def get_bot_status(name: str):
     """Get status of a specific bot."""
-    bot_manager = get_bot_manager()
+    bot_manager = ServiceRegistry.get(BotManager)
     info = bot_manager.get_status(name)
     if not info:
         raise HTTPException(status_code=404, detail=f"Bot '{name}' not found")
@@ -45,7 +46,7 @@ async def get_bot_status(name: str):
 @router.post("/{name}/start", response_model=BotActionResponse)
 async def start_bot(name: str):
     """Start a registered bot."""
-    bot_manager = get_bot_manager()
+    bot_manager = ServiceRegistry.get(BotManager)
 
     try:
         # Ensure bot is registered (BotManager handles factory selection + token lookup)
@@ -72,7 +73,7 @@ async def start_bot(name: str):
 @router.post("/{name}/stop", response_model=BotActionResponse)
 async def stop_bot(name: str):
     """Stop a running bot."""
-    bot_manager = get_bot_manager()
+    bot_manager = ServiceRegistry.get(BotManager)
     try:
         info = await bot_manager.stop(name)
         return BotActionResponse(
@@ -88,7 +89,7 @@ async def stop_bot(name: str):
 @router.post("/{name}/restart", response_model=BotActionResponse)
 async def restart_bot(name: str):
     """Restart a bot."""
-    bot_manager = get_bot_manager()
+    bot_manager = ServiceRegistry.get(BotManager)
     try:
         info = await bot_manager.restart(name)
         return BotActionResponse(

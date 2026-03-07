@@ -39,7 +39,7 @@ class ConfigStore:
 
     def __init__(self, config_dir: Optional[str] = None, event_bus=None):
         """Initialize ConfigStore.
-        
+
         Args:
             config_dir: Custom config directory. Defaults to ~/.kaka-agent/
             event_bus: Optional EventBus instance for publishing changes
@@ -67,7 +67,7 @@ class ConfigStore:
 
     def set_secret_store(self, secret_store) -> None:
         """Late-bind SecretStore to break circular dependency.
-        
+
         Called by container.py after both ConfigStore and SecretStore are created.
         """
         self._secret_store = secret_store
@@ -83,7 +83,7 @@ class ConfigStore:
 
     def load(self) -> Dict[str, Any]:
         """Load configuration from file and merge secrets if available.
-        
+
         Returns:
             Configuration dictionary
         """
@@ -118,11 +118,11 @@ class ConfigStore:
     def get(self, key: str, default: Any = None) -> Any:
         """Get a configuration value using dot notation.
         Nếu không có trong yaml và secret, sẽ tự động tra cứu fallback từ settings.
-        
+
         Args:
             key: Key in dot notation (e.g., 'bots.telegram.token')
             default: Custom default override (hiếm khi dùng)
-            
+
         Returns:
             Configuration value
         """
@@ -152,14 +152,14 @@ class ConfigStore:
                 return val_from_settings
             except AttributeError:
                 pass
-                
+
             return default
 
         return value
 
     def set(self, key: str, value: Any) -> None:
         """Set a configuration value using dot notation.
-        
+
         Args:
             key: Key in dot notation
             value: Value to set
@@ -203,7 +203,7 @@ class ConfigStore:
 
     def get_all(self) -> Dict[str, Any]:
         """Get entire configuration.
-        
+
         Returns:
             Complete configuration dictionary
         """
@@ -211,7 +211,7 @@ class ConfigStore:
 
     def update(self, updates: Dict[str, Any]) -> None:
         """Update configuration with a dictionary.
-        
+
         Args:
             updates: Dictionary of updates to apply
         """
@@ -221,11 +221,11 @@ class ConfigStore:
     @staticmethod
     def _deep_merge(base: Dict, updates: Dict) -> Dict:
         """Deep merge two dictionaries.
-        
+
         Args:
             base: Base dictionary
             updates: Updates to apply
-            
+
         Returns:
             Merged dictionary
         """
@@ -270,14 +270,3 @@ class ConfigStore:
             del config[key]
 
 
-# ── Singleton (via ServiceRegistry) ──────────────────────────
-
-
-def get_config_store() -> ConfigStore:
-    """Get the singleton ConfigStore instance.
-    
-    Returns:
-        ConfigStore instance
-    """
-    from agent.services.registry import ServiceRegistry
-    return ServiceRegistry.get(ConfigStore)

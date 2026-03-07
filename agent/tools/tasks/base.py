@@ -1,4 +1,4 @@
-from typing import Dict, List, Literal, Optional, Callable
+from typing import Callable, Dict, List, Literal, Optional
 
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field

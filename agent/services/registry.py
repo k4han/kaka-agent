@@ -6,18 +6,18 @@ get_xxx() wrapper function.
 
 Usage:
     from agent.services.registry import ServiceRegistry
-    
+
     # Get instance (tạo mới nếu chưa có)
     config_store = ServiceRegistry.get(ConfigStore)
-    
+
     # Register custom instance (testing, DI)
     ServiceRegistry.register(ConfigStore, mock_store)
-    
+
     # SecretStore
     from agent.services.secret_store import SecretStore
     mock_secrets = SecretStore(db_path=":memory:")
     ServiceRegistry.register(SecretStore, mock_secrets)
-    
+
     # Reset tất cả (testing)
     ServiceRegistry.reset()
 """
@@ -32,7 +32,7 @@ T = TypeVar("T")
 
 class ServiceRegistry:
     """Central registry for service singletons.
-    
+
     - Lazy initialization: instance chỉ tạo khi cần
     - Testable: reset() xóa tất cả, register() inject mock
     - Type-safe: get() trả về đúng type
@@ -43,13 +43,13 @@ class ServiceRegistry:
     @classmethod
     def get(cls, service_type: Type[T]) -> T:
         """Lấy singleton instance đã được đăng ký.
-        
+
         Args:
             service_type: Class type cần lấy instance
-            
+
         Returns:
             Singleton instance
-            
+
         Raises:
             RuntimeError: Nếu service chưa được khởi tạo và đăng ký.
         """
@@ -60,7 +60,7 @@ class ServiceRegistry:
     @classmethod
     def register(cls, service_type: type, instance: Any) -> None:
         """Đăng ký instance cụ thể (dùng cho testing/DI).
-        
+
         Args:
             service_type: Class type
             instance: Instance đã tạo sẵn

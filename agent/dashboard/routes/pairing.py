@@ -2,8 +2,9 @@
 
 from fastapi import APIRouter, HTTPException
 
-from agent.services.event_bus import Event, get_event_bus
-from agent.services.pairing import get_pairing_service
+from agent.services.event_bus import Event, EventBus
+from agent.services.pairing import PairingService
+from agent.services.registry import ServiceRegistry
 
 router = APIRouter(tags=["pairing"])
 
@@ -14,10 +15,10 @@ async def generate_pair_code(channel: str):
     if channel not in ("telegram", "discord"):
         raise HTTPException(status_code=400, detail=f"Unknown channel: {channel}")
 
-    pairing = get_pairing_service()
+    pairing = ServiceRegistry.get(PairingService)
     result = pairing.generate_code(channel)
 
-    event_bus = get_event_bus()
+    event_bus = ServiceRegistry.get(EventBus)
     await event_bus.publish(Event(
         type="audit",
         data={"action": "pair_code_generated", "channel": channel},
@@ -32,7 +33,7 @@ async def get_paired_users(channel: str):
     if channel not in ("telegram", "discord"):
         raise HTTPException(status_code=400, detail=f"Unknown channel: {channel}")
 
-    pairing = get_pairing_service()
+    pairing = ServiceRegistry.get(PairingService)
     users = pairing.get_paired_users(channel)
     return {"channel": channel, "users": users}
 
@@ -43,7 +44,7 @@ async def unpair_user(channel: str, chat_id: str):
     if channel not in ("telegram", "discord"):
         raise HTTPException(status_code=400, detail=f"Unknown channel: {channel}")
 
-    pairing = get_pairing_service()
+    pairing = ServiceRegistry.get(PairingService)
     removed = pairing.unpair(channel, chat_id)
     if not removed:
         raise HTTPException(
@@ -51,7 +52,7 @@ async def unpair_user(channel: str, chat_id: str):
             detail=f"User {chat_id} not paired on {channel}",
         )
 
-    event_bus = get_event_bus()
+    event_bus = ServiceRegistry.get(EventBus)
     await event_bus.publish(Event(
         type="audit",
         data={
@@ -70,6 +71,6 @@ async def get_active_pair_code(channel: str):
     if channel not in ("telegram", "discord"):
         raise HTTPException(status_code=400, detail=f"Unknown channel: {channel}")
 
-    pairing = get_pairing_service()
+    pairing = ServiceRegistry.get(PairingService)
     active = pairing.get_active_code(channel)
     return {"channel": channel, "active_code": active}

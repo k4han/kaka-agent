@@ -10,10 +10,10 @@ logger = logging.getLogger(__name__)
 
 class DiscordBot(BaseMessengerBot):
     """Discord bot skeleton implementation.
-    
+
     This is a skeleton/stub for Discord bot support.
     To be fully implemented in the future.
-    
+
     Usage:
         bot = DiscordBot(token="YOUR_BOT_TOKEN")
         await bot.start()
@@ -28,9 +28,11 @@ class DiscordBot(BaseMessengerBot):
         recursion_limit: Optional[int] = None,
         config_store=None,
         secret_store=None,
+        pairing_service=None,
+        event_bus=None,
     ):
         """Initialize DiscordBot.
-        
+
         Args:
             token: Discord bot token
             provider: LLM provider
@@ -39,29 +41,22 @@ class DiscordBot(BaseMessengerBot):
             recursion_limit: Max recursion for agent
             config_store: Injected ConfigStore instance
             secret_store: Injected SecretStore instance
+            pairing_service: Injected PairingService instance
+            event_bus: Injected EventBus instance
         """
         super().__init__(
+            bot_name="discord",
+            token=token,
             provider=provider,
             model=model,
             working_dir=working_dir,
             recursion_limit=recursion_limit,
             config_store=config_store,
+            secret_store=secret_store,
         )
 
-        self._bot_name = "discord"
-
-        # Priority: Param > SecretStore > ConfigStore
-        self.token = token
-        if not self.token and secret_store:
-            self.token = secret_store.get("bots.discord.token", "")
-        if not self.token and config_store:
-            self.token = config_store.get("bots.discord.token", "")
-
-        if not self.token:
-            raise ValueError(
-                "Discord bot token is required. "
-                "Set it via config or pass as parameter."
-            )
+        self.pairing_service = pairing_service
+        self.event_bus = event_bus
 
         # discord.py components (lazy initialization)
         self._client = None
@@ -119,9 +114,7 @@ class DiscordBot(BaseMessengerBot):
                 await self._handle_pair(message, content, user_id, username)
                 return
 
-            from agent.services.pairing import get_pairing_service
-            pairing = get_pairing_service()
-            if not pairing.is_paired("discord", user_id):
+            if not self.pairing_service or not self.pairing_service.is_paired("discord", user_id):
                 await message.reply(
                     "⚠️ Bạn chưa liên kết với dashboard. Vui lòng chat `/pair <code>` để bắt đầu."
                 )
@@ -154,17 +147,15 @@ class DiscordBot(BaseMessengerBot):
 
         code = parts[1].strip()
 
-        from agent.services.pairing import get_pairing_service
-        from agent.services.event_bus import get_event_bus, Event
+        success = False
+        if self.pairing_service:
+            success = self.pairing_service.verify_code(code, "discord", user_id, username)
 
-        pairing = get_pairing_service()
-        success = pairing.verify_code(code, "discord", user_id, username)
-
-        if success:
-            event_bus = get_event_bus()
-            await event_bus.publish(
+        if success and self.event_bus:
+            from agent.services.event_bus import Event
+            await self.event_bus.publish(
                 Event(
-                    type="audit", 
+                    type="audit",
                     data={"action": "user_paired", "platform": "discord", "chat_id": user_id, "username": username}
                 )
             )
@@ -179,7 +170,7 @@ class DiscordBot(BaseMessengerBot):
 
     async def _send_long_message(self, channel, text: str, max_length: int = 2000):
         """Send a long message by splitting into chunks.
-        
+
         Args:
             channel: Discord channel
             text: Message text
@@ -221,7 +212,7 @@ class DiscordBot(BaseMessengerBot):
 
     async def _send_message(self, user_id: str, message: str) -> None:
         """Send a DM to a user.
-        
+
         Args:
             user_id: Discord user ID
             message: Message to send
@@ -236,7 +227,7 @@ class DiscordBot(BaseMessengerBot):
 
     async def send_notification(self, chat_id: str, message: str) -> None:
         """Send notification with long message support.
-        
+
         Args:
             chat_id: Discord user ID
             message: Message text (Markdown supported by Discord)
@@ -252,10 +243,10 @@ class DiscordBot(BaseMessengerBot):
 
 def create_discord_bot(**kwargs) -> DiscordBot:
     """Factory function for BotManager.
-    
+
     Args:
         **kwargs: Arguments for DiscordBot
-        
+
     Returns:
         DiscordBot instance
     """

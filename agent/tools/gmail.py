@@ -63,10 +63,10 @@ class GmailToolkit:
 
     def list_unread_emails(self, limit: int = 10) -> str:
         """List unread emails from the inbox.
-        
+
         Args:
             limit: Maximum number of emails to return (default: 10).
-            
+
         Returns:
             A string containing a summary of unread emails (ID, Sender, Subject, Snippet).
         """
@@ -112,10 +112,10 @@ class GmailToolkit:
 
     def get_email_content(self, message_id: str) -> str:
         """Get the full content of a specific email.
-        
+
         Args:
             message_id: The ID of the email message to retrieve.
-            
+
         Returns:
             The full queryable content of the email.
         """

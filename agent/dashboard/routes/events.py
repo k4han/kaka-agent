@@ -5,7 +5,8 @@ import asyncio
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
-from agent.services.event_bus import get_event_bus
+from agent.services.event_bus import EventBus
+from agent.services.registry import ServiceRegistry
 
 router = APIRouter(tags=["events"])
 
@@ -13,7 +14,7 @@ router = APIRouter(tags=["events"])
 @router.get("")
 async def sse_events():
     """SSE endpoint — streams real-time events to dashboard clients."""
-    event_bus = get_event_bus()
+    event_bus = ServiceRegistry.get(EventBus)
     queue = await event_bus.subscribe()
 
     async def event_generator():

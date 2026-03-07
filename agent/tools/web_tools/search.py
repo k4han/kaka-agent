@@ -33,12 +33,12 @@ def search_web(
 ) -> str:
     """
     Search the web using DuckDuckGo.
-    
+
     Args:
         query: Search query
         num_results: Number of results to return (max 10)
         timeout: Request timeout in seconds
-        
+
     Returns:
         Search results or error message
     """

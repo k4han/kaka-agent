@@ -10,7 +10,7 @@ async def test_bot_manager_increment_message_count_via_eventbus():
     config_store = MagicMock()
     config_store.get.return_value = "fake_token"
     
-    manager = BotManager(config_store=config_store, event_bus=event_bus)
+    manager = BotManager(config_store=config_store, event_bus=event_bus, interface_registry=MagicMock())
     manager._KNOWN_FACTORIES["mock_bot"] = "not_exist"
     async def mock_start():
         pass

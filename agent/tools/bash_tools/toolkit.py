@@ -3,6 +3,7 @@ from typing import Any, Dict, List
 from langchain_core.tools import StructuredTool
 
 from agent.services.registry import ServiceRegistry
+
 from .manager import TerminalSessionManager
 from .schemas import (
     CloseSessionsInput,
@@ -14,12 +15,12 @@ from .schemas import (
 class BashToolkit:
     """
     Toolkit for managing terminal sessions with a fixed working directory.
-    
+
     Similar to FileManagementToolkit, this toolkit allows:
     - Creating and managing terminal sessions
     - Executing commands in a predefined working directory
     - Monitoring output from background processes
-    
+
     Usage:
         toolkit = BashToolkit(working_dir="/path/to/project")
         tools = toolkit.get_tools()
@@ -28,7 +29,7 @@ class BashToolkit:
     def __init__(self, working_dir: str):
         """
         Initialize BashToolkit with working directory.
-        
+
         Args:
             working_dir: Default working directory for all terminal sessions
         """
@@ -47,13 +48,13 @@ class BashToolkit:
     ) -> Dict[str, Any]:
         """
         Execute command in terminal session.
-        
+
         Args:
             session_id: ID of the session
             command: Command to execute
             timeout: Maximum wait time in seconds
             wait_for_output: Whether to wait for output (False for background processes)
-            
+
         Returns:
             Dict containing output, stderr and status
         """
@@ -66,11 +67,11 @@ class BashToolkit:
     ) -> Dict[str, Any]:
         """
         Get output from background process.
-        
+
         Args:
             session_id: ID of the session
             timeout: Time to wait for output in seconds
-            
+
         Returns:
             Dict containing current output and stderr
         """
@@ -79,7 +80,7 @@ class BashToolkit:
     def _list_terminal_sessions(self) -> str:
         """
         List all active terminal sessions.
-        
+
         Returns:
             List of sessions with detailed information
         """
@@ -97,10 +98,10 @@ class BashToolkit:
     def _close_terminal_sessions(self, session_ids: List[str] = None) -> str:
         """
         Close one or more terminal sessions.
-        
+
         Args:
             session_ids: List of session IDs to close. None/[] closes all sessions.
-            
+
         Returns:
             Result message
         """
@@ -137,7 +138,7 @@ class BashToolkit:
     def get_tools(self) -> List[StructuredTool]:
         """
         Return list of tools for use with LangChain.
-        
+
         Returns:
             List of StructuredTool
         """

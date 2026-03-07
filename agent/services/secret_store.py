@@ -21,7 +21,7 @@ class SecretStore:
 
     def __init__(self, db_path: Optional[str] = None):
         """Initialize SecretStore.
-        
+
         Args:
             db_path: Path to SQLite database file. Defaults to settings.secret_store_sqlite_path.
         """
@@ -70,7 +70,7 @@ class SecretStore:
         migrated_count = 0
 
         for key in sensitive_keys:
-            # Resolving dot notation from config_data if needed, 
+            # Resolving dot notation from config_data if needed,
             # though usually config_data from ConfigStore.get_all() is nested.
             # To handle nested config_data cleanly:
             keys = key.split(".")
@@ -95,11 +95,11 @@ class SecretStore:
 
     def get(self, key: str, default: Any = None) -> Any:
         """Get secret value.
-        
+
         Args:
             key: Secret key (e.g. 'auth.jwt_secret')
             default: Default value if not found
-            
+
         Returns:
             Value (parsed JSON) or default
         """
@@ -118,7 +118,7 @@ class SecretStore:
 
     def set(self, key: str, value: Any) -> None:
         """Set secret value.
-        
+
         Args:
             key: Secret key
             value: Value specific (will be JSON serialized)
@@ -136,7 +136,7 @@ class SecretStore:
 
     def delete(self, key: str) -> None:
         """Delete secret.
-        
+
         Args:
             key: Secret key to delete
         """
@@ -146,7 +146,7 @@ class SecretStore:
 
     def get_all(self) -> Dict[str, Any]:
         """Get all secrets as a dictionary.
-        
+
         Returns:
             Dictionary of all secrets {key: value}
         """
@@ -166,10 +166,10 @@ class SecretStore:
 
     def is_sensitive(self, key: str) -> bool:
         """Check if a configuration key is considered sensitive.
-        
+
         Args:
             key: Configuration key to check
-            
+
         Returns:
             True if key is sensitive, False otherwise
         """
@@ -196,10 +196,3 @@ class SecretStore:
         return False
 
 
-# ── Singleton ────────────────────────────────────────────────
-
-def get_secret_store() -> SecretStore:
-    """Get singleton SecretStore instance."""
-    from agent.services.registry import ServiceRegistry
-    # Initialize implementation if needed, but registry handles singleton
-    return ServiceRegistry.get(SecretStore)

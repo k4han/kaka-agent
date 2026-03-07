@@ -1,6 +1,7 @@
 """Telegram Command Handlers - Cung cấp logic định tuyến cho TelegramBot."""
 
 import logging
+
 from aiogram import Dispatcher
 from aiogram.filters import Command
 from aiogram.types import Message
@@ -9,12 +10,12 @@ logger = logging.getLogger(__name__)
 
 def setup_handlers(dp: Dispatcher, bot_instance):
     """Đăng ký các lệnh cơ bản và message handler cho Telegram Bot.
-    
+
     Args:
         dp: Dispatcher của aiogram
         bot_instance: Instance của TelegramBot
     """
-    
+
     @dp.message(Command("start"))
     async def handle_start(message: Message):
         """Handle /start command."""
@@ -44,10 +45,9 @@ def setup_handlers(dp: Dispatcher, bot_instance):
     async def handle_clear(message: Message):
         """Handle /clear command - reset conversation."""
         user_id = str(message.from_user.id)
-        from agent.services.pairing import get_pairing_service
-        pairing = get_pairing_service()
+        pairing = getattr(bot_instance, "pairing_service", None)
 
-        if not pairing.is_paired("telegram", user_id):
+        if pairing and not pairing.is_paired("telegram", user_id):
             await message.answer(
                 "⚠️ Bạn chưa liên kết với dashboard. Vui lòng chat `/pair <code>` để bắt đầu."
             )
@@ -73,17 +73,17 @@ def setup_handlers(dp: Dispatcher, bot_instance):
         user_id = str(message.from_user.id)
         username = message.from_user.username or message.from_user.full_name or ""
 
-        from agent.services.pairing import get_pairing_service
-        from agent.services.event_bus import get_event_bus, Event
+        pairing = getattr(bot_instance, "pairing_service", None)
+        event_bus = getattr(bot_instance, "event_bus", None)
 
-        pairing = get_pairing_service()
-        success = pairing.verify_code(code, "telegram", user_id, username)
+        success = False
+        if pairing:
+            success = pairing.verify_code(code, "telegram", user_id, username)
 
-        if success:
-            event_bus = get_event_bus()
+        if success and event_bus:
             await event_bus.publish(
                 Event(
-                    type="audit", 
+                    type="audit",
                     data={"action": "user_paired", "platform": "telegram", "chat_id": user_id, "username": username}
                 )
             )
@@ -107,10 +107,9 @@ def setup_handlers(dp: Dispatcher, bot_instance):
         # Pairing guard: nếu đã pair ít nhất 1 user → chỉ respond paired users
         user_id = str(message.from_user.id)
 
-        from agent.services.pairing import get_pairing_service
-        pairing = get_pairing_service()
+        pairing = getattr(bot_instance, "pairing_service", None)
 
-        if not pairing.is_paired("telegram", user_id):
+        if pairing and not pairing.is_paired("telegram", user_id):
             await message.answer(
                 "⚠️ Bạn chưa liên kết với dashboard. Vui lòng chat `/pair <code>` để bắt đầu."
             )

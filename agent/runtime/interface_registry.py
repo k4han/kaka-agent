@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 from agent.interfaces.base import BaseInterface
 
@@ -19,7 +19,7 @@ class InterfaceRegistry:
 
     async def register(self, name: str, interface: BaseInterface, auto_start: bool = True) -> None:
         """Đăng ký một interface mới.
-        
+
         Args:
             name: Tên định danh (vd: 'dashboard', 'telegram')
             interface: Thể hiện của lớp kế thừa BaseInterface
@@ -65,7 +65,7 @@ class InterfaceRegistry:
         logger.info("Đang dừng interface %s...", name)
         try:
             await interface.stop()
-            
+
             # Đợi task kết thúc nếu có
             if name in self._tasks:
                 task = self._tasks[name]
@@ -77,7 +77,7 @@ class InterfaceRegistry:
                     except asyncio.CancelledError:
                         pass
                 del self._tasks[name]
-                
+
         except Exception as e:
             logger.error("Lỗi khi dừng %s: %s", name, e)
 

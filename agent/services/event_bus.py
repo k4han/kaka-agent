@@ -69,10 +69,3 @@ class EventBus:
 
 
 
-# ── Singleton (via ServiceRegistry) ──────────────────────────
-
-
-def get_event_bus() -> EventBus:
-    """Lấy singleton EventBus instance."""
-    from agent.services.registry import ServiceRegistry
-    return ServiceRegistry.get(EventBus)

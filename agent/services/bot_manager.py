@@ -43,7 +43,7 @@ class BotInfo:
 
 class BotManager:
     """Manages lifecycle of multiple messenger bots.
-    
+
     Usage:
         manager = BotManager()
         manager.register("telegram", TelegramBot, token="...")
@@ -51,17 +51,17 @@ class BotManager:
         await manager.stop("telegram")
     """
 
-    def __init__(self, config_store=None, event_bus=None, interface_registry=None):
+    def __init__(self, config_store: Any, event_bus: Any, interface_registry: Any, pairing_service: Any = None):
         """Initialize BotManager."""
         self._bots: Dict[str, BotInfo] = {}
         self._bot_instances: Dict[str, Any] = {}
         self._bot_factories: Dict[str, Callable] = {}
         self._bot_configs: Dict[str, Dict] = {}
-        self._tasks: Dict[str, asyncio.Task] = {}
         self._config_store = config_store
         self._event_bus = event_bus
         self._interface_registry = interface_registry
-        
+        self._pairing_service = pairing_service
+
         # Subscribe to EventBus immediately if available
         if self._event_bus:
             self._setup_event_listeners()
@@ -70,7 +70,7 @@ class BotManager:
         """Kích hoạt listeners trên EventBus."""
         if not self._event_bus:
             return
-            
+
         async def event_loop():
             queue = await self._event_bus.subscribe()
             try:
@@ -97,11 +97,15 @@ class BotManager:
                     queue.task_done()
             except asyncio.CancelledError:
                 await self._event_bus.unsubscribe(queue)
-                
-        # Start listener task
-        task = asyncio.create_task(event_loop())
-        # Store to prevent garbage collection and allow cleanup if needed
-        self._listener_task = task
+
+        # Start listener task — only works if there is a running event loop
+        try:
+            task = asyncio.get_running_loop().create_task(event_loop())
+            # Store to prevent garbage collection and allow cleanup if needed
+            self._listener_task = task
+        except RuntimeError:
+            # No running event loop (e.g. during unit tests) — listeners will be set up on first start
+            self._pending_listener = event_loop
 
     # Known bot factories mapping
     _KNOWN_FACTORIES = {
@@ -109,47 +113,50 @@ class BotManager:
         "discord": "agent.interfaces.messenger.discord",
     }
 
-    def register(self, name: str, **extra_config) -> None:
+    def register(self, name: str, factory: Optional[Callable] = None, **extra_config) -> None:
         """Register a bot by name. Auto-resolves token and factory.
-        
+
         Token resolution order:
-            1. secret_store (SQL) 
+            1. secret_store (SQL)
             2. config_store (YAML fallback)
-        
+
         Args:
             name: Bot name (e.g., 'telegram', 'discord')
+            factory: Optional class/function that creates the bot instance. If passed, overrides dynamic module loading.
             **extra_config: Extra config (provider, model, working_dir)
-            
+
         Raises:
             ValueError: If bot type is unknown or token is missing
         """
         if name in self._bot_factories:
             return  # Already registered
-            
-        if name not in self._KNOWN_FACTORIES:
-            raise ValueError(f"Unknown bot type: {name}")
-            
-        # Resolve token: secret_store (SQL) → config_store (YAML) 
+
+        # Resolve token: secret_store (SQL) → config_store (YAML)
         token = ""
         if self._config_store:
-            from agent.services.secret_store import get_secret_store
+            from agent.services.registry import ServiceRegistry
+            from agent.services.secret_store import SecretStore
             try:
-                secret_store = get_secret_store()
+                secret_store = ServiceRegistry.get(SecretStore)
                 token = secret_store.get(f"bots.{name}.token", "")
             except Exception:
                 pass
             if not token:
                 token = self._config_store.get(f"bots.{name}.token", "")
-                
+
         if not token:
             raise ValueError(f"No token configured for bot '{name}'")
-        
-        # Import factory dynamically
-        import importlib
-        module = importlib.import_module(self._KNOWN_FACTORIES[name])
-        factory_name = f"create_{name}_bot"
-        bot_factory = getattr(module, factory_name)
-        
+
+        bot_factory = factory
+        if bot_factory is None:
+            if name not in self._KNOWN_FACTORIES:
+                raise ValueError(f"Unknown bot type: {name}")
+            # Import factory dynamically
+            import importlib
+            module = importlib.import_module(self._KNOWN_FACTORIES[name])
+            factory_name = f"create_{name}_bot"
+            bot_factory = getattr(module, factory_name)
+
         self._register_raw(
             name, bot_factory,
             token=token,
@@ -164,9 +171,9 @@ class BotManager:
         **config
     ) -> None:
         """Low-level registration with explicit factory and config.
-        
+
         Used internally by register() and for testing.
-        
+
         Args:
             name: Bot name
             bot_factory: Callable that creates bot instance
@@ -176,6 +183,16 @@ class BotManager:
         self._bot_configs[name] = config
         self._bots[name] = BotInfo(name=name)
         logger.info("Registered bot: %s", name)
+
+    def register_factory_path(self, name: str, module_path: str) -> None:
+        """Register a new factory module path dynamically (e.g. for plugins).
+
+        Args:
+            name: Bot name
+            module_path: Python module path (e.g. 'plugins.slack_bot')
+        """
+        self._KNOWN_FACTORIES[name] = module_path
+        logger.info(f"Dynamically registered module path for {name}: {module_path}")
 
     async def _publish_bot_event(self, name: str, action: str) -> None:
         """Publish bot status event to EventBus."""
@@ -206,15 +223,36 @@ class BotManager:
         except Exception:
             pass  # EventBus failure should not break bot lifecycle
 
+    def _instantiate_bot(self, name: str) -> Any:
+        """Helper to instantiate the bot if not already created."""
+        if name not in self._bot_instances:
+            factory = self._bot_factories[name]
+            config = self._bot_configs[name]
+            
+            # Inject pairing_service & event_bus if the factory supports it
+            import inspect
+            sig = inspect.signature(factory)
+            kwargs = dict(config)
+            
+            if "pairing_service" in sig.parameters and self._pairing_service:
+                kwargs["pairing_service"] = self._pairing_service
+            if "event_bus" in sig.parameters and self._event_bus:
+                kwargs["event_bus"] = self._event_bus
+                
+            bot = factory(**kwargs)
+            self._bot_instances[name] = bot
+            logger.info(f"Bot '{name}' instantiated, ready for task delegation")
+        return self._bot_instances.get(name)
+
     async def start(self, name: str) -> BotInfo:
         """Start a registered bot.
-        
+
         Args:
             name: Bot name
-            
+
         Returns:
             BotInfo with current status
-            
+
         Raises:
             ValueError: If bot not registered
         """
@@ -230,32 +268,10 @@ class BotManager:
         info.error = None
 
         try:
-            # Create bot instance if not exists
-            if name not in self._bot_instances:
-                factory = self._bot_factories[name]
-                config = self._bot_configs[name]
-                bot = factory(**config)
-                self._bot_instances[name] = bot
-            else:
-                bot = self._bot_instances[name]
+            bot = self._instantiate_bot(name)
 
-            # Không sử dụng InterfaceRegistry tự động trong BotManager.
-            # Delegated cho caller (__main__) lo phần đăng ký task Event Loop, 
-            # BotManager chỉ khởi tạo instance và update metadata.
-            logger.info(f"Bot '{name}' instantiated, ready for task delegation")
-
-            # Fallback local start (if caller does not use InterfaceRegistry)
-            # Khách chỉ nên dùng InterfaceRegistry bên ngoài để scale. 
-            ready_event = asyncio.Event()
-            startup_error = [None]
-            task = asyncio.create_task(self._run_bot(name, bot, ready_event, startup_error))
-            self._tasks[name] = task
-            try:
-                await asyncio.wait_for(ready_event.wait(), timeout=30.0)
-            except asyncio.TimeoutError:
-                startup_error[0] = "Bot startup timeout (30s)"
-            if startup_error[0]:
-                raise RuntimeError(startup_error[0])
+            # Delegate completely to InterfaceRegistry
+            await self._interface_registry.register(name, bot, auto_start=True)
 
             info.status = BotStatus.RUNNING
             info.started_at = datetime.now()
@@ -268,67 +284,14 @@ class BotManager:
 
         return info
 
-    async def _run_bot(
-        self,
-        name: str,
-        bot: Any,
-        ready_event: Optional[asyncio.Event] = None,
-        startup_error: Optional[list] = None
-    ) -> None:
-        """Run bot in background.
-        
-        Args:
-            name: Bot name
-            bot: Bot instance
-            ready_event: Event to signal when bot is ready
-            startup_error: Mutable list to store startup error string
-        """
-        try:
-            if ready_event:
-                # Tạo task chạy bot.start() riêng, set ready sau 2s nếu không crash
-                bot_task = asyncio.create_task(bot.start())
-                try:
-                    # Nếu bot crash trong 2s đầu → báo lỗi
-                    done, _ = await asyncio.wait({bot_task}, timeout=2.0)
-                    if done:
-                        # Task hoàn thành trong 2s = có thể crash
-                        exc = bot_task.exception() if not bot_task.cancelled() else None
-                        if exc:
-                            if startup_error is not None:
-                                startup_error[0] = str(exc)
-                            ready_event.set()
-                            return
-                    # Bot vẫn chạy sau 2s = coi như ready
-                    ready_event.set()
-                    await bot_task  # Chờ cho đến khi process stop
-                except asyncio.CancelledError:
-                    bot_task.cancel()
-                    raise
-            else:
-                await bot.start()
-        except asyncio.CancelledError:
-            if ready_event and not ready_event.is_set():
-                ready_event.set()
-            pass
-        except Exception as e:
-            if ready_event and not ready_event.is_set():
-                if startup_error is not None:
-                    startup_error[0] = str(e)
-                ready_event.set()
-                return
-            
-            info = self._bots.get(name)
-            if info:
-                info.status = BotStatus.ERROR
-                info.error = str(e)
-                await self._publish_bot_event(name, "error")
+    # _run_bot removed completely - lifecycle is delegated to InterfaceRegistry
 
     async def stop(self, name: str) -> BotInfo:
         """Stop a running bot.
-        
+
         Args:
             name: Bot name
-            
+
         Returns:
             BotInfo with current status
         """
@@ -343,24 +306,9 @@ class BotManager:
         info.status = BotStatus.STOPPING
 
         try:
-            # Không delegate stop() cho InterfaceRegistry ở đây nữa để tránh coupling
-            if name in self._bot_instances:
-                bot = self._bot_instances[name]
-                if hasattr(bot, "stop"):
-                    await bot.stop()
+            # Delegate stopping completely to InterfaceRegistry
+            await self._interface_registry.stop(name)
 
-            if name in self._tasks:
-                self._tasks[name].cancel()
-                try:
-                    await asyncio.wait_for(self._tasks[name], timeout=5.0)
-                except (asyncio.CancelledError, asyncio.TimeoutError):
-                    pass
-                del self._tasks[name]
-
-            # Cleanup instance if desired, or keep it for restart
-            # if name in self._bot_instances:
-            #    del self._bot_instances[name]
-               
             info.status = BotStatus.STOPPED
             info.started_at = None
             await self._publish_bot_event(name, "stopped")
@@ -374,10 +322,10 @@ class BotManager:
 
     async def restart(self, name: str) -> BotInfo:
         """Restart a bot.
-        
+
         Args:
             name: Bot name
-            
+
         Returns:
             BotInfo with current status
         """
@@ -395,19 +343,15 @@ class BotManager:
         if name in self._bot_instances:
             return self._bot_instances[name]
         if name in self._bot_factories:
-            factory = self._bot_factories[name]
-            config = self._bot_configs[name]
-            bot = factory(**config)
-            self._bot_instances[name] = bot
-            return bot
+            return self._instantiate_bot(name)
         return None
 
     def get_status(self, name: str) -> Optional[BotInfo]:
         """Get status of a bot.
-        
+
         Args:
             name: Bot name
-            
+
         Returns:
             BotInfo or None if not found
         """
@@ -415,7 +359,7 @@ class BotManager:
 
     def get_all_status(self) -> Dict[str, BotInfo]:
         """Get status of all registered bots.
-        
+
         Returns:
             Dictionary of bot name to BotInfo
         """
@@ -423,7 +367,7 @@ class BotManager:
 
     def list_bots(self) -> list:
         """List all registered bot names.
-        
+
         Returns:
             List of bot names
         """
@@ -435,10 +379,7 @@ class BotManager:
             await asyncio.wait_for(self._stop_all_inner(), timeout=10.0)
         except asyncio.TimeoutError:
             logger.warning("Timeout stopping bots, force cancelling local tasks...")
-            # Fallback local tasks
-            for name, task in list(self._tasks.items()):
-                task.cancel()
-            self._tasks.clear()
+            # Fallback local tasks removed
             self._bot_instances.clear()
 
     async def _stop_all_inner(self) -> None:
@@ -449,7 +390,7 @@ class BotManager:
 
     def increment_message_count(self, name: str) -> None:
         """Increment message count for a bot.
-        
+
         Args:
             name: Bot name
         """
@@ -458,7 +399,7 @@ class BotManager:
 
     def get_all_checkpoints(self) -> List[Any]:
         """Get all checkpointers from running bot instances.
-        
+
         Returns:
             List of checkpointer objects that have aclose method
         """
@@ -473,14 +414,3 @@ class BotManager:
         return checkpointers
 
 
-# ── Singleton (via ServiceRegistry) ──────────────────────────
-
-
-def get_bot_manager() -> BotManager:
-    """Get the singleton BotManager instance.
-    
-    Returns:
-        BotManager instance
-    """
-    from agent.services.registry import ServiceRegistry
-    return ServiceRegistry.get(BotManager)

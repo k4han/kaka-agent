@@ -1,7 +1,7 @@
 """Base Messenger Bot - Abstract base class for all messenger bots"""
 
 import logging
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from typing import AsyncGenerator, Optional
 
 from agent.config import settings
@@ -13,12 +13,12 @@ logger = logging.getLogger(__name__)
 
 class BaseMessengerBot(BaseInterface):
     """Abstract base class for messenger bot implementations.
-    
+
     Provides common functionality for all messenger bots:
     - Agent creation and management
     - Message processing
     - Session isolation per user
-    
+
     Subclasses must implement:
     - start(): Start the bot
     - stop(): Stop the bot
@@ -27,22 +27,42 @@ class BaseMessengerBot(BaseInterface):
 
     def __init__(
         self,
+        bot_name: str,
+        token: Optional[str] = None,
         provider: Optional[str] = None,
         model: Optional[str] = None,
         working_dir: str = ".",
         recursion_limit: Optional[int] = None,
         config_store=None,
+        secret_store=None,
     ):
         """Initialize BaseMessengerBot.
-        
+
         Args:
+            bot_name: Tên nhận diện của bot (telegram, discord)
+            token: Token của bot, nếu None sẽ tự động dò từ SecretStore hoặc ConfigStore
             provider: LLM provider
             model: Model name
             working_dir: Working directory for file operations
             recursion_limit: Max recursion for agent
             config_store: Injected ConfigStore instance
+            secret_store: Injected SecretStore instance
         """
+        self._bot_name = bot_name
         self._config_store = config_store
+        
+        # Priority: Param > SecretStore > ConfigStore
+        self.token = token
+        if not self.token and secret_store:
+            self.token = secret_store.get(f"bots.{self._bot_name}.token", "")
+        if not self.token and config_store:
+            self.token = config_store.get(f"bots.{self._bot_name}.token", "")
+
+        if not self.token:
+            raise ValueError(
+                f"{self._bot_name.capitalize()} bot token is required. "
+                "Set it via config, secret store, or pass as parameter."
+            )
 
         # Nếu model chưa có, lấy default model từ config store hoặc settings
         if not model:
@@ -66,8 +86,6 @@ class BaseMessengerBot(BaseInterface):
             working_dir=self.working_dir,
         )
 
-        # Bot name for identification
-        self._bot_name: str = "base"
         self._running: bool = False
 
     @property
@@ -110,8 +128,9 @@ class BaseMessengerBot(BaseInterface):
 
             # Publish event to increment message count
             try:
-                from agent.services.event_bus import get_event_bus, Event
-                event_bus = get_event_bus()
+                from agent.services.event_bus import Event, EventBus
+                from agent.services.registry import ServiceRegistry
+                event_bus = ServiceRegistry.get(EventBus)
                 if event_bus:
                     # Non-blocking publish with asyncio.create_task if needed, or await directly?
                     # Since process_message is async, we can await
@@ -135,8 +154,9 @@ class BaseMessengerBot(BaseInterface):
 
         # Publish event to increment message count sau khi stream xong
         try:
-            from agent.services.event_bus import get_event_bus, Event
-            event_bus = get_event_bus()
+            from agent.services.event_bus import Event, EventBus
+            from agent.services.registry import ServiceRegistry
+            event_bus = ServiceRegistry.get(EventBus)
             if event_bus:
                 await event_bus.publish(
                     Event(type="bot_message_processed", data={"bot_name": self._bot_name})

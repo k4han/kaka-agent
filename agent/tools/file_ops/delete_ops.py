@@ -20,11 +20,11 @@ class DeleteDirectoryInput(BaseModel):
 def delete_file(working_dir: str, file_path: str) -> str:
     """
     Delete a file within the working directory.
-    
+
     Args:
         working_dir: Base working directory
         file_path: Path to the file relative to the working directory
-        
+
     Returns:
         Success message or error message
     """
@@ -56,18 +56,18 @@ def delete_directory(
 ) -> str:
     """
     Delete a directory within the working directory.
-    
+
     Args:
         working_dir: Base working directory
         directory: Directory path relative to working directory (default: "." for root)
         recursive: If True, delete directory recursively
-        
+
     Returns:
         Success message or error message
     """
     try:
         working_dir_path = Path(working_dir).resolve()
-        
+
         # Validate the directory path
         if directory == ".":
             target_dir = working_dir_path

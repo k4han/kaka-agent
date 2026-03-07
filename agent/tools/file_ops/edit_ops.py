@@ -1,6 +1,5 @@
 """File edit operations."""
 
-from pathlib import Path
 
 from pydantic import BaseModel, Field
 
@@ -31,14 +30,14 @@ def edit_file(
     """
     Edit a file by finding and replacing exact content.
     More robust than patch_file as it uses content matching instead of line numbers.
-    
+
     Args:
         working_dir: Base working directory
         file_path: Path to the file relative to the working directory
         target_content: Exact content to find and replace (must match exactly)
         replacement_content: New content to replace the target with
         allow_multiple: If True, replace all occurrences. If False, error if multiple found.
-        
+
     Returns:
         Success message or error message
     """
@@ -131,14 +130,14 @@ def patch_file(
 ) -> str:
     """
     Patch a file by replacing lines from line_start to line_end with new_code.
-    
+
     Args:
         working_dir: Base working directory
         file_path: Path to the file relative to the working directory
         line_start: Starting line number (1-based)
         line_end: Ending line number (inclusive, 1-based)
         new_code: New code to insert in place of the specified lines
-        
+
     Returns:
         Success message or error message
     """

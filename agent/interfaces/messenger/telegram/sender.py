@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 class TelegramSender:
     """Quản lý việc gửi messages cho Telegram bot.
-    
+
     Handles:
     - Markdown → Telegram HTML conversion
     - Smart message splitting (respects code blocks)
@@ -29,7 +29,7 @@ class TelegramSender:
 
     def __init__(self, bot):
         """Initialize TelegramSender.
-        
+
         Args:
             bot: aiogram Bot instance
         """

@@ -12,8 +12,8 @@ from typing import Optional
 import jwt
 
 from agent.config import settings
-from agent.services.secret_store import get_secret_store
-from agent.services.user_store import get_user_store
+from agent.services.secret_store import SecretStore
+from agent.services.user_store import UserStore
 
 logger = logging.getLogger(__name__)
 
@@ -25,9 +25,9 @@ class AuthService:
     - JWT secret lưu tại ``auth.jwt_secret`` trong SecretStore
     """
 
-    def __init__(self, secret_store=None, user_store=None):
-        self._secrets = secret_store or get_secret_store()
-        self._users = user_store or get_user_store()
+    def __init__(self, secret_store: SecretStore, user_store: UserStore):
+        self._secrets = secret_store
+        self._users = user_store
         self._ensure_defaults()
 
         # Rate limiting — in-memory
@@ -140,10 +140,3 @@ class AuthService:
         }
 
 
-# ── Singleton (via ServiceRegistry) ──────────────────────────
-
-
-def get_auth_service() -> AuthService:
-    """Lấy singleton AuthService instance."""
-    from agent.services.registry import ServiceRegistry
-    return ServiceRegistry.get(AuthService)

@@ -1,11 +1,11 @@
 import logging
-from typing import List, Callable, Optional
+from typing import Callable, List, Optional
 
 logger = logging.getLogger(__name__)
 
 def get_default_tools(
-    root_dir: str, 
-    provider: Optional[str] = None, 
+    root_dir: str,
+    provider: Optional[str] = None,
     model: Optional[str] = None,
     agent_factory: Optional[Callable] = None,
     graph_builder_factory: Optional[Callable] = None
@@ -61,8 +61,8 @@ def get_default_tools(
     try:
         from agent.tools.tasks import TaskToolkit
         tools.extend(TaskToolkit(
-            provider=provider, 
-            model=model, 
+            provider=provider,
+            model=model,
             root_dir=root_dir,
             agent_factory=agent_factory,
             graph_builder_factory=graph_builder_factory

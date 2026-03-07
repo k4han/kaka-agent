@@ -36,7 +36,7 @@ async def test_scheduler_execute_job_inject_messages():
     mock_event_bus = AsyncMock()
     
     # 4. Setup SchedulerService
-    scheduler_service = SchedulerService(agent_factory=mock_agent_factory, event_bus=mock_event_bus)
+    scheduler_service = SchedulerService(db_path=":memory:", agent_factory=mock_agent_factory, event_bus=mock_event_bus)
     scheduler_service.storage = mock_storage
     
     # Run target method

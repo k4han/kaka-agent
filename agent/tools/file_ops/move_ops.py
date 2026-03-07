@@ -24,12 +24,12 @@ def move_file(
 ) -> str:
     """
     Move a file within the working directory.
-    
+
     Args:
         working_dir: Base working directory
         source_path: Source file path relative to working directory
         destination_path: Destination file path relative to working directory
-        
+
     Returns:
         Success message or error message
     """
@@ -67,12 +67,12 @@ def move_file(
 def rename_file(working_dir: str, file_path: str, new_name: str) -> str:
     """
     Rename a file within the working directory.
-    
+
     Args:
         working_dir: Base working directory
         file_path: File path relative to working directory
         new_name: New name for the file
-        
+
     Returns:
         Success message or error message
     """

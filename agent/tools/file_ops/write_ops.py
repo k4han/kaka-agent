@@ -1,6 +1,5 @@
 """File write operations."""
 
-from pathlib import Path
 
 from pydantic import BaseModel, Field
 
@@ -16,12 +15,12 @@ def write_file(working_dir: str, file_path: str, content: str) -> str:
     """
     Write content to a file within the working directory.
     Creates parent directories if they don't exist.
-    
+
     Args:
         working_dir: Base working directory
         file_path: Path to the file relative to the working directory
         content: Content to write to the file
-        
+
     Returns:
         Success message or error message
     """

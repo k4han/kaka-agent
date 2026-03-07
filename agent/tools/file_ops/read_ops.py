@@ -1,6 +1,5 @@
 """File read operations."""
 
-from pathlib import Path
 from typing import Optional
 
 from pydantic import BaseModel, Field
@@ -22,13 +21,13 @@ def read_file(
 ) -> str:
     """
     Read the contents of a file within the working directory.
-    
+
     Args:
         working_dir: Base working directory
         file_path: Path to the file relative to the working directory
         start_line: Starting line number to read from (default: 1, 1-based indexing)
         end_line: Ending line number to read to, inclusive (default: None for end of file)
-        
+
     Returns:
         File contents from start_line to end_line
     """

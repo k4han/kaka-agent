@@ -40,12 +40,12 @@ def list_directory(
 ) -> str:
     """
     List files and directories within the working directory.
-    
+
     Args:
         working_dir: Base working directory
         directory: Subdirectory path relative to working directory (default: "." for root)
         pattern: Glob pattern to filter files (default: "*" for all files)
-        
+
     Returns:
         Formatted list of files and directories with sizes and types
     """
@@ -131,12 +131,12 @@ def glob_files(
 ) -> str:
     """
     Find files and directories matching a glob pattern.
-    
+
     Args:
         working_dir: Base working directory
         pattern: Glob pattern to filter files (e.g., '**/*.py')
         directory: Subdirectory path relative to working directory (default: "." for root)
-        
+
     Returns:
         Formatted list of matching files and directories
     """
@@ -199,12 +199,12 @@ def glob_files(
 def get_tree_structure(working_dir: str, directory: str = ".", max_depth: int = 3) -> str:
     """
     Get the directory tree structure starting from a directory within working_dir.
-    
+
     Args:
         working_dir: Base working directory
         directory: Subdirectory path relative to working directory (default: "." for root)
         max_depth: Maximum depth to traverse (default: 3)
-        
+
     Returns:
         Directory tree structure as a string
     """

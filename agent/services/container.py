@@ -1,8 +1,9 @@
 """Service Container — Điểm khởi tạo tập trung cho toàn bộ system services."""
 
 import logging
-from typing import Optional, Callable, Any
+from typing import Any, Callable, Optional
 
+from agent.runtime.interface_registry import InterfaceRegistry
 from agent.services.auth import AuthService
 from agent.services.bot_manager import BotManager
 from agent.services.config_store import ConfigStore
@@ -12,7 +13,6 @@ from agent.services.registry import ServiceRegistry
 from agent.services.scheduler import SchedulerService
 from agent.services.secret_store import SecretStore
 from agent.services.user_store import UserStore
-from agent.runtime.interface_registry import InterfaceRegistry
 from agent.tools.bash_tools.manager import TerminalSessionManager
 
 logger = logging.getLogger(__name__)
@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callable[[], Any]] = None) -> None:
     """Khởi tạo toàn bộ dependencies theo đúng thứ tự.
-    
+
     Args:
         db_path: Đường dẫn tuỳ chọn ghi đè db_path cho SchedulerStorage / SecretStore
         agent_factory: Dependency inject agent framework callback
@@ -51,10 +51,10 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
     # Layer 1: Services phụ thuộc Core
     auth_service = AuthService(secret_store=secret_store, user_store=user_store)
     pairing_service = PairingService(secret_store=secret_store)
-    
+
     # InterfaceRegistry (created before BotManager for injection)
     interface_registry = InterfaceRegistry()
-    
+
     # BotManager gets InterfaceRegistry for unified lifecycle management
     bot_manager = BotManager(config_store=config_store, event_bus=event_bus, interface_registry=interface_registry)
 
@@ -71,7 +71,7 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
     ServiceRegistry.register(BotManager, bot_manager)
     ServiceRegistry.register(SchedulerService, scheduler)
     ServiceRegistry.register(InterfaceRegistry, interface_registry)
-    
+
     # Session manager dùng chung cho các BashToolkits
     terminal_session_manager = TerminalSessionManager()
     ServiceRegistry.register(TerminalSessionManager, terminal_session_manager)

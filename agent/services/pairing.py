@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from agent.config import settings
-from agent.services.secret_store import get_secret_store
+from agent.services.secret_store import SecretStore
 
 logger = logging.getLogger(__name__)
 
@@ -49,8 +49,8 @@ class PairingService:
     Format: list of ``{"chat_id": "...", "username": "...", "paired_at": "..."}``
     """
 
-    def __init__(self, secret_store=None):
-        self._secrets = secret_store or get_secret_store()
+    def __init__(self, secret_store: SecretStore):
+        self._secrets = secret_store
         # Active pair codes: {channel: PairCode}
         self._active_codes: dict[str, PairCode] = {}
 
@@ -208,10 +208,3 @@ class PairingService:
             del self._active_codes[ch]
 
 
-# ── Singleton (via ServiceRegistry) ──────────────────────────
-
-
-def get_pairing_service() -> PairingService:
-    """Lấy singleton PairingService instance."""
-    from agent.services.registry import ServiceRegistry
-    return ServiceRegistry.get(PairingService)

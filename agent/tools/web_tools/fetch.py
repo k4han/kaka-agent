@@ -4,7 +4,7 @@ import logging
 import random
 import re
 import time
-from typing import List, Optional, Union
+from typing import List, Union
 from urllib.parse import urlparse
 
 import requests
@@ -256,13 +256,13 @@ def fetch_url(
 ) -> str:
     """
     Fetch content from a URL and convert to clean text.
-    
+
     Args:
         url: URL to fetch
         max_length: Maximum content length to return
         timeout: Request timeout in seconds
         max_retries: Max retry attempts
-        
+
     Returns:
         Clean text content or error message
     """

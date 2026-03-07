@@ -11,7 +11,7 @@ import logging
 import uuid
 import zoneinfo
 from datetime import datetime, timedelta
-from typing import Protocol, runtime_checkable, Callable, Any
+from typing import Any, Callable
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -41,7 +41,7 @@ class SchedulerService:
         await scheduler.stop()       # Shutdown APScheduler
     """
 
-    def __init__(self, db_path: str | None = None, agent_factory: Callable[[], Any] | None = None, event_bus=None):
+    def __init__(self, db_path: str | None, agent_factory: Callable[[], Any] | None, event_bus: Any):
         # Use Factory to create storage backend
         # Pass db_path if provided, otherwise factory uses settings
         backend = settings.scheduler_backend
@@ -289,12 +289,12 @@ class SchedulerService:
         if not self._agent_factory:
             logger.error("agent_factory not provided to SchedulerService, cannot execute job %s", job_id)
             return
-            
+
         facade = self._agent_factory()
 
         # Dùng scheduler job_id riêng biệt chạy agent (để quá trình reasoning list_tool không ô nhiễm log user chat)
         job_thread_id = f"sched_exec_{job_id}"
-        
+
         user_thread_id = task.chat_id if task.user_id == "dashboard" else task.user_id
 
         try:
@@ -352,7 +352,7 @@ class SchedulerService:
                 chat_id=task.chat_id
             )
         except Exception as e:
-            # Drop silent log nếu inject fail (ví dụ memory saver lỗi nào đó), 
+            # Drop silent log nếu inject fail (ví dụ memory saver lỗi nào đó),
             # vẫn tiếp tục gửi notifier tới enduser
             logger.warning("inject_exchange failed for job %s vào thread %s: %s", job_id, user_thread_id, e)
 
@@ -489,10 +489,3 @@ class SchedulerService:
                 pass  # EventBus failure should not break scheduler
 
 
-# ── Singleton (via ServiceRegistry) ──────────────────────────
-
-
-def get_scheduler() -> SchedulerService:
-    """Get singleton SchedulerService instance."""
-    from agent.services.registry import ServiceRegistry
-    return ServiceRegistry.get(SchedulerService)

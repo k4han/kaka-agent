@@ -10,8 +10,8 @@ from typing import List
 
 from langchain_core.tools import StructuredTool
 
-from .fetch import fetch_url, WebFetchInput
-from .search import search_web, format_search_results, WebSearchInput
+from .fetch import WebFetchInput, fetch_url
+from .search import WebSearchInput, format_search_results, search_web
 
 
 class WebToolkit:

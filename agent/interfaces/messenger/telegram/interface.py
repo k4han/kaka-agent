@@ -1,16 +1,11 @@
 """Telegram Bot - Telegram messenger interface using aiogram"""
 
-import asyncio
 import logging
 import random
 from typing import Optional
 
 from agent.interfaces.messenger.base import BaseMessengerBot
 from agent.interfaces.messenger.telegram.sender import TelegramSender
-from agent.utils.telegram_formatter import (
-    markdown_to_telegram_html,
-    split_html_message,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +51,8 @@ class TelegramBot(BaseMessengerBot):
         recursion_limit: Optional[int] = None,
         config_store=None,
         secret_store=None,
+        pairing_service=None,
+        event_bus=None,
     ):
         """Initialize TelegramBot.
 
@@ -67,29 +64,22 @@ class TelegramBot(BaseMessengerBot):
             recursion_limit: Max recursion for agent
             config_store: Injected ConfigStore instance
             secret_store: Injected SecretStore instance
+            pairing_service: Injected PairingService instance
+            event_bus: Injected EventBus instance
         """
         super().__init__(
+            bot_name="telegram",
+            token=token,
             provider=provider,
             model=model,
             working_dir=working_dir,
             recursion_limit=recursion_limit,
             config_store=config_store,
+            secret_store=secret_store,
         )
 
-        self._bot_name = "telegram"
-
-        # Get token from SecretStore, fallback to env/config
-        self.token = token
-        if not self.token and secret_store:
-            self.token = secret_store.get("bots.telegram.token", "")
-        if not self.token and config_store:
-            self.token = config_store.get("bots.telegram.token", "")
-
-        if not self.token:
-            raise ValueError(
-                "Telegram bot token is required. "
-                "Set it via config, secret store, or pass as parameter."
-            )
+        self.pairing_service = pairing_service
+        self.event_bus = event_bus
 
         # Trim settings: YAML override > defaults từ config.py
         from agent.config import settings as _s
@@ -97,7 +87,7 @@ class TelegramBot(BaseMessengerBot):
         self._trim_enabled: bool = _s.bots.telegram.trim.enabled
         self._trim_max_tokens: int = _s.bots.telegram.trim.max_tokens
         self._trim_strategy: str = _s.bots.telegram.trim.strategy
-        
+
         if config_store:
             self._trim_enabled = config_store.get(
                 "bots.telegram.trim.enabled", _s.bots.telegram.trim.enabled

@@ -1,11 +1,7 @@
 """Utility functions for web operations."""
 
 import random
-import re
 from typing import Optional
-from urllib.parse import urlparse
-
-import requests
 
 # Browser profiles for anti-bot bypass
 _BROWSER_PROFILES = [

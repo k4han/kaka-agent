@@ -1,7 +1,7 @@
 """Agent Facade — Boundary layer bọc Langchain và lộ ra các API sạch cho Outer Layers."""
 
 import logging
-from typing import AsyncGenerator, Callable, Dict, List, Optional, Any
+from typing import Any, AsyncGenerator, List, Optional
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
@@ -32,10 +32,10 @@ class AgentFacade:
         self.model = model
         self.working_dir = working_dir
         self.agent_type = agent_type
-        
+
         # Init LLM
         self.llm = create_llm(provider=provider, model=model)
-        
+
         # Init Tools
         self.tools = get_default_tools(
             working_dir,
@@ -44,7 +44,7 @@ class AgentFacade:
             agent_factory=self._agent_factory_for_tasks,
             graph_builder_factory=get_graph_builder,
         )
-        
+
         # Build Agent
         self.agent = create_agent(
             llm=self.llm,
@@ -116,7 +116,7 @@ class AgentFacade:
             config=self.get_runnable_config(thread_id, **metadata),
         )
         return result["messages"][-1].content
-        
+
     def stream_chat_sync(self, message: str, thread_id: str, **metadata):
         """Sync ver của stream_chat()."""
         for event in self.agent.stream(
@@ -170,7 +170,7 @@ class AgentFacade:
 
     async def run_task_isolated(self, task: str, thread_id: str, **metadata) -> str:
         """Chạy một task độc lập (ví dụ: từ scheduler) và trả về text response.
-        
+
         Args:
             task: Câu lệnh/prompt của task.
             thread_id: ID của thread để chạy task (thường dùng thread_id riêng để isolate history).
@@ -187,7 +187,7 @@ class AgentFacade:
         **metadata
     ) -> None:
         """Inject cặp HumanMessage và AIMessage trực tiếp vào checkpointer.
-        
+
         Dùng để đẩy record tác vụ background (scheduler) vào thread chính của user
         để user thấy context trong lịch sử chat.
         """

@@ -12,8 +12,9 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from agent.config import settings
-from agent.services.bot_manager import get_bot_manager
-from agent.services.config_store import get_config_store
+from agent.services.bot_manager import BotManager
+from agent.services.config_store import ConfigStore
+from agent.services.registry import ServiceRegistry
 
 from .dependencies import require_auth
 from .schemas import HealthResponse
@@ -27,12 +28,12 @@ def create_dashboard_app(
     working_dir: Optional[str] = None,
 ) -> FastAPI:
     """Create FastAPI dashboard application.
-    
+
     Args:
         provider: Default LLM provider
         model: Default model name
         working_dir: Working directory
-        
+
     Returns:
         FastAPI application
     """
@@ -41,8 +42,8 @@ def create_dashboard_app(
         working_dir = str(Path.home() / "kaka-agent")
 
     # Get services (already initialized by __main__.py composition root)
-    config_store = get_config_store()
-    bot_manager = get_bot_manager()
+    ServiceRegistry.get(ConfigStore)
+    bot_manager = ServiceRegistry.get(BotManager)
 
     # Static files directory
     static_dir = Path(__file__).parent / "static"
@@ -145,7 +146,7 @@ def run_dashboard(
     working_dir: Optional[str] = None,
 ):
     """Run the dashboard server.
-    
+
     Args:
         host: Server host
         port: Server port
@@ -165,7 +166,7 @@ def run_dashboard(
     )
 
     # Resolve host/port: argument > config.yaml > defaults in settings
-    config_store = get_config_store()
+    config_store = ServiceRegistry.get(ConfigStore)
 
 
     if host is None:
