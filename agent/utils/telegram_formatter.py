@@ -1,14 +1,14 @@
-"""Telegram HTML Formatter — Chuyển đổi Markdown sang Telegram HTML.
+"""Telegram HTML Formatter — Converts Markdown to Telegram HTML.
 
-Sử dụng mistune v3 để parse Markdown chính xác, với custom renderer
-output Telegram-compatible HTML tags.
+Uses mistune v3 to parse Markdown accurately, with custom renderer
+outputting Telegram-compatible HTML tags.
 
-Telegram HTML chỉ hỗ trợ:
+Telegram HTML only supports:
     <b>, <strong>, <i>, <em>, <u>, <ins>, <s>, <strike>, <del>,
     <code>, <pre>, <pre><code class="language-X">,
     <a href="...">, <blockquote>, <tg-spoiler>, <tg-emoji>
 
-KHÔNG hỗ trợ: <h1>-<h6>, <p>, <ul>, <ol>, <li>, <table>, <img>, <hr>, <br>
+NOT supported: <h1>-<h6>, <p>, <ul>, <ol>, <li>, <table>, <img>, <hr>, <br>
 """
 
 import logging
@@ -42,8 +42,8 @@ def escape_html(text: str) -> str:
 class TelegramHTMLRenderer(HTMLRenderer):
     """Mistune renderer output Telegram-compatible HTML.
 
-    Các element không được Telegram hỗ trợ sẽ được convert sang
-    dạng tương đương bằng text thuần hoặc các tag được hỗ trợ.
+    Unsupported Telegram elements will be converted to
+    plain text or supported tags.
     """
 
     NAME = "telegram-html"
@@ -63,14 +63,14 @@ class TelegramHTMLRenderer(HTMLRenderer):
         return f"<code>{escape_html(text)}</code>"
 
     def link(self, text: str, url: str, title: str | None = None) -> str:
-        # URL trong href KHÔNG cần escape & (browser/Telegram xử lý đúng)
-        # Nhưng cần escape HTML entities trong URL đã bị escape ở text()
-        # Vì mistune gọi text() trên URL rồi, ta cần unescape lại
+        # URL in href doesn't need & escape (browser/Telegram handles it correctly)
+        # But need to escape HTML entities in URL that were escaped in text()
+        # Since mistune calls text() on URL, we need to unescape it
         clean_url = url.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
         return f'<a href="{clean_url}">{text}</a>'
 
     def image(self, text: str, url: str, title: str | None = None) -> str:
-        # Telegram HTML không có <img> → convert thành link
+        # Telegram HTML has no <img> → convert to link
         alt = text or "🖼 Image"
         clean_url = url.replace("&amp;", "&")
         return f'🖼 <a href="{clean_url}">{escape_html(alt)}</a>'
@@ -82,16 +82,16 @@ class TelegramHTMLRenderer(HTMLRenderer):
         return "\n"
 
     def inline_html(self, html: str) -> str:
-        # Cho phép pass-through các tag Telegram hỗ trợ
+        # Allow pass-through of Telegram-supported tags
         _ALLOWED_TAGS = {
             "b", "strong", "i", "em", "u", "ins", "s", "strike", "del",
             "code", "pre", "a", "blockquote", "tg-spoiler", "tg-emoji",
         }
-        # Kiểm tra xem có phải tag được phép không
+        # Check if allowed tag
         match = re.match(r"</?(\w[\w-]*)", html)
         if match and match.group(1).lower() in _ALLOWED_TAGS:
             return html
-        # Tag không hỗ trợ → escape
+        # Unsupported tag → escape
         return escape_html(html)
 
     # ── Block elements ───────────────────────────────────────────────
@@ -100,7 +100,7 @@ class TelegramHTMLRenderer(HTMLRenderer):
         return f"{text}\n\n"
 
     def heading(self, text: str, level: int, **attrs) -> str:
-        # Telegram không có heading tag → dùng bold
+        # Telegram has no heading tag → use bold
         return f"<b>{text}</b>\n"
 
     def blank_line(self) -> str:
@@ -117,23 +117,23 @@ class TelegramHTMLRenderer(HTMLRenderer):
         return f"<pre>{escaped}</pre>\n\n"
 
     def block_quote(self, text: str) -> str:
-        # Xóa trailing newlines thừa bên trong blockquote
+        # Remove trailing newlines inside blockquote
         inner = text.strip()
         return f"<blockquote>{inner}</blockquote>\n\n"
 
     def block_html(self, html: str) -> str:
-        # Raw HTML blocks — pass-through nếu là tag Telegram, không thì escape
+        # Raw HTML blocks — pass-through if Telegram tag, otherwise escape
         return html + "\n\n"
 
     def block_error(self, text: str) -> str:
         return escape_html(text)
 
     # ── Lists ─────────────────────────────────────────────────────────
-    # Telegram không có <ul>/<ol>/<li> → render dạng text
+    # Telegram has no <ul>/<ol>/<li> → render as text
 
     def list(self, text: str, ordered: bool, **attrs) -> str:
-        # text đã chứa các list_item đã render
-        # Thêm numbering cho ordered list
+        # text already contains rendered list_items
+        # Add numbering for ordered list
         if ordered:
             start = attrs.get("start", 1)
             lines = text.strip().split("\n")
@@ -141,7 +141,7 @@ class TelegramHTMLRenderer(HTMLRenderer):
             idx = start
             for line in lines:
                 if line.startswith("• "):
-                    # Thay bullet bằng số
+                    # Replace bullet with number
                     numbered.append(f"{idx}. {line[2:]}")
                     idx += 1
                 else:
@@ -150,9 +150,9 @@ class TelegramHTMLRenderer(HTMLRenderer):
         return text + "\n"
 
     def list_item(self, text: str, **attrs) -> str:
-        # Mỗi item bắt đầu bằng bullet
+        # Each item starts with bullet
         inner = text.strip()
-        # Nếu item nhiều dòng, indent dòng phụ
+        # If item has multiple lines, indent subsequent lines
         lines = inner.split("\n")
         result = f"• {lines[0]}"
         for line in lines[1:]:
@@ -163,14 +163,14 @@ class TelegramHTMLRenderer(HTMLRenderer):
         return result + "\n"
 
     # ── Tables ────────────────────────────────────────────────────────
-    # Telegram không có <table> → render dạng pre-formatted text căn cột
-    # Dùng sentinel chars để thu thập data, format cuối cùng trong table()
-    _COL_SEP = "\x00"   # ngăn cách giữa các cell
-    _ROW_SEP = "\x01"   # ngăn cách giữa các row
-    _HEAD_SEP = "\x02"  # ngăn cách header vs body
+    # Telegram has no <table> → render as pre-formatted text with columns
+    # Use sentinel chars to collect data, final format in table()
+    _COL_SEP = "\x00"   # cell separator
+    _ROW_SEP = "\x01"   # row separator
+    _HEAD_SEP = "\x02"  # header vs body separator
 
     def table(self, text: str) -> str:
-        # Parse lại data từ sentinels
+        # Parse data from sentinels again
         parts = text.split(self._HEAD_SEP, 1)
         head_part = parts[0]
         body_part = parts[1] if len(parts) > 1 else ""
@@ -186,10 +186,10 @@ class TelegramHTMLRenderer(HTMLRenderer):
                 if cells:
                     rows.append(cells)
 
-        # Số cột
+        # Number of columns
         num_cols = max(len(header), *(len(r) for r in rows)) if rows else len(header)
 
-        # Format từng dòng: cell cách nhau bởi " | "
+        # Format each line: cells separated by " | "
         def fmt_row(cells: list[str]) -> str:
             parts = [cells[i] if i < len(cells) else "" for i in range(num_cols)]
             return " | ".join(parts)

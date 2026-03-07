@@ -9,8 +9,8 @@ from typing import Any, Dict, List, Optional, Set
 
 # ===================== Env Filtering =====================
 
-# Whitelist: chỉ các biến hệ thống cần thiết để subprocess Python chạy được.
-# Tất cả biến khác (API keys, tokens, secrets...) bị loại bỏ mặc định.
+# Whitelist: only essential system variables needed for Python subprocess.
+# All other variables (API keys, tokens, secrets...) are removed by default.
 _WINDOWS_ESSENTIAL = {
     "SYSTEMROOT",
     "SYSTEMDRIVE",
@@ -43,7 +43,7 @@ _UNIX_ESSENTIAL = {
     "LC_CTYPE",
 }
 
-# Biến chung (cross-platform) luôn được cho phép
+# Common variables (cross-platform) always allowed
 _COMMON_ESSENTIAL = {
     "PATH",
     "HOME",
@@ -66,7 +66,7 @@ _COMMON_ESSENTIAL = {
     "HOSTNAME",
 }
 
-# Pattern chặn tuyệt đối — dù có trong whitelist cũng bị loại
+# Absolute block patterns — blocked even if in whitelist
 _BLOCKED_PATTERNS: List[re.Pattern] = [
     re.compile(r".*API[_-]?KEY", re.IGNORECASE),
     re.compile(r".*SECRET", re.IGNORECASE),
@@ -94,7 +94,7 @@ _BLOCKED_PATTERNS: List[re.Pattern] = [
 
 
 def _is_blocked(var_name: str) -> bool:
-    """Kiểm tra biến có nằm trong danh sách chặn không."""
+    """Check if variable is in block list."""
     return any(pat.search(var_name) for pat in _BLOCKED_PATTERNS)
 
 
@@ -102,20 +102,20 @@ def build_safe_env(
     extra_allowed: Optional[Set[str]] = None,
     extra_vars: Optional[Dict[str, str]] = None,
 ) -> Dict[str, str]:
-    """Xây dựng environment dict an toàn cho subprocess.
+    """Build safe environment dict for subprocess.
 
-    Chiến lược whitelist:
-    1. Bắt đầu từ tập biến essential (platform-specific + common).
-    2. Thêm ``extra_allowed`` nếu cần.
-    3. Lọc qua blocked patterns → loại bỏ mọi biến sensitive.
-    4. Merge ``extra_vars`` cuối cùng (override).
+    Whitelist strategy:
+    1. Start from essential variables set (platform-specific + common).
+    2. Add ``extra_allowed`` if needed.
+    3. Filter through blocked patterns → remove all sensitive variables.
+    4. Merge ``extra_vars`` last (override).
 
     Args:
-        extra_allowed: Tên biến bổ sung được phép lấy từ os.environ.
-        extra_vars: Biến inject trực tiếp (ví dụ ``PYTHONUNBUFFERED=1``).
+        extra_allowed: Additional variable names allowed from os.environ.
+        extra_vars: Variables to inject directly (e.g., ``PYTHONUNBUFFERED=1``).
 
     Returns:
-        Dict env vars an toàn, sẵn sàng truyền vào ``subprocess.Popen(env=...)``.
+        Safe env dict, ready to pass to ``subprocess.Popen(env=...)``.
     """
     allowed: Set[str] = set(_COMMON_ESSENTIAL)
 
@@ -127,14 +127,14 @@ def build_safe_env(
     if extra_allowed:
         allowed |= extra_allowed
 
-    # Lọc từ os.environ: chỉ giữ biến trong whitelist VÀ không bị blocked
+    # Filter from os.environ: only keep variables in whitelist AND not blocked
     safe: Dict[str, str] = {}
     for key in allowed:
         val = os.environ.get(key)
         if val is not None and not _is_blocked(key):
             safe[key] = val
 
-    # Merge extra_vars (override), nhưng vẫn check blocked
+    # Merge extra_vars (override), but still check blocked
     if extra_vars:
         for key, val in extra_vars.items():
             if not _is_blocked(key):
@@ -147,34 +147,34 @@ def build_safe_env(
 
 
 class ExecutionErrorCode(str, Enum):
-    """Mã lỗi chuẩn cho code/tool execution.
+    """Standard error codes for code/tool execution.
 
-    Dùng ``str`` mixin để giá trị enum serialize tự nhiên trong JSON.
+    Uses ``str`` mixin so enum value serializes naturally in JSON.
     """
 
-    # --- Thành công ---
+    # --- Success ---
     SUCCESS = "success"
 
-    # --- Lỗi thực thi ---
+    # --- Execution errors ---
     EXECUTION_ERROR = "execution_error"
     EXECUTION_TIME_EXCEEDED = "execution_time_exceeded"
     MEMORY_LIMIT_EXCEEDED = "memory_limit_exceeded"
 
-    # --- Lỗi setup ---
+    # --- Setup errors ---
     PACKAGE_INSTALL_FAILED = "package_install_failed"
 
-    # --- Lỗi input ---
+    # --- Input errors ---
     INVALID_INPUT = "invalid_input"
 
-    # --- Lỗi hệ thống ---
+    # --- System errors ---
     INTERNAL_ERROR = "internal_error"
 
 
 class ExecutionResult:
-    """Kết quả thực thi có cấu trúc.
+    """Structured execution result.
 
-    Giữ cả dạng structured (dict/JSON) lẫn human-readable string.
-    Khi ToolMessage.content cần string, gọi ``str(result)`` hoặc ``result.to_json_string()``.
+    Keeps both structured (dict/JSON) and human-readable string.
+    When ToolMessage.content needs string, call ``str(result)`` or ``result.to_json_string()``.
     """
 
     __slots__ = ("error_code", "exit_code", "stdout", "stderr", "detail")
@@ -225,7 +225,7 @@ class ExecutionResult:
         return d
 
     def to_json_string(self) -> str:
-        """Serialize thành JSON string — dùng làm ToolMessage.content."""
+        """Serialize to JSON string — used as ToolMessage.content."""
         return json.dumps(self.to_dict(), ensure_ascii=False)
 
     def __str__(self) -> str:

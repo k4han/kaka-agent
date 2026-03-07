@@ -1,4 +1,4 @@
-"""Environment context — cung cấp thông tin môi trường runtime cho system prompt."""
+"""Environment context — Provides runtime environment information for system prompt."""
 
 import platform
 from datetime import datetime
@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 
 def get_static_context() -> str:
-    """Thông tin cố định — gọi 1 lần lúc init."""
+    """Static information — called once at init."""
     return (
         "\n## ENVIRONMENT:\n"
         f"- OS: {platform.system()} {platform.release()} ({platform.machine()})\n"
@@ -15,7 +15,7 @@ def get_static_context() -> str:
 
 
 def get_dynamic_context(timezone: str = "Asia/Ho_Chi_Minh") -> str:
-    """Thông tin thay đổi — gọi mỗi lần LLM call."""
+    """Dynamic information — called on each LLM call."""
     now = datetime.now(ZoneInfo(timezone))
     return (
         "\n## CURRENT CONTEXT:\n"

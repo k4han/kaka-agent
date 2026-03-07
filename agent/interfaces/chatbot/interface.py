@@ -12,9 +12,9 @@ class ChatbotInterface(BaseInterface):
         return self._running
 
     async def start(self) -> None:
-        """Khởi động Chatbot Service."""
+        """Start Chatbot Service."""
         self._running = True
 
     async def stop(self) -> None:
-        """Dừng Chatbot Service."""
+        """Stop Chatbot Service."""
         self._running = False

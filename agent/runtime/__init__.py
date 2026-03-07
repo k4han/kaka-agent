@@ -1,1 +1,1 @@
-"""Runtime orchestration components cho kaka-agent, bao gồm InterfaceRegistry."""
+"""Runtime orchestration components for kaka-agent, including InterfaceRegistry."""

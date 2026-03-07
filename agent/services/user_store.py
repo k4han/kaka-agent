@@ -1,11 +1,11 @@
-"""User Store — Quản lý bảng users trong SQLite.
+"""User Store — Manages users table in SQLite.
 
-Dùng chung DB file với SecretStore (secrets.db).
-Mỗi user có UUID duy nhất, được tham chiếu bởi:
+Shared DB file with SecretStore (secrets.db).
+Each user has a unique UUID, referenced by:
 - AuthService (login/password)
-- PairingService (liên kết channel ↔ user)
+- PairingService (channel ↔ user linking)
 - SchedulerService (ownership)
-- Tương lai: long-term memory, preferences, v.v.
+- Future: long-term memory, preferences, etc.
 """
 
 import logging
@@ -71,14 +71,14 @@ class User:
 
 
 class UserStore:
-    """Quản lý bảng users trong SQLite — chung DB với SecretStore."""
+    """Manages users table in SQLite — shared DB with SecretStore."""
 
     def __init__(self, db_path: Optional[str] = None):
         self.db_path = db_path or settings.secret_store_sqlite_path
         self._ensure_db()
 
     def _ensure_db(self) -> None:
-        """Tạo bảng users nếu chưa có."""
+        """Create users table if not exists."""
         Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         with sqlite3.connect(self.db_path) as conn:
             conn.execute("""
@@ -106,7 +106,7 @@ class UserStore:
         display_name: str = "",
         must_change_password: bool = True,
     ) -> Optional[User]:
-        """Tạo user mới. Trả về None nếu username đã tồn tại."""
+        """Create new user. Returns None if username already exists."""
         now = time.time()
         user_id = str(uuid.uuid4())
         password_hash = _bcrypt.hashpw(
@@ -140,7 +140,7 @@ class UserStore:
             return None
 
     def get_by_username(self, username: str) -> Optional[User]:
-        """Tìm user theo username."""
+        """Find user by username."""
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
             cursor = conn.execute(
@@ -150,7 +150,7 @@ class UserStore:
             return User.from_row(row) if row else None
 
     def get_by_id(self, user_id: str) -> Optional[User]:
-        """Tìm user theo ID."""
+        """Find user by ID."""
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
             cursor = conn.execute(
@@ -160,7 +160,7 @@ class UserStore:
             return User.from_row(row) if row else None
 
     def list_users(self) -> list[User]:
-        """Liệt kê tất cả users."""
+        """List all users."""
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
             cursor = conn.execute(
@@ -169,7 +169,7 @@ class UserStore:
             return [User.from_row(row) for row in cursor.fetchall()]
 
     def update_user(self, user_id: str, **fields) -> bool:
-        """Cập nhật fields cho user. Chỉ hỗ trợ: display_name, role, is_active."""
+        """Update user fields. Only supports: display_name, role, is_active."""
         allowed = {"display_name", "role", "is_active"}
         updates = {k: v for k, v in fields.items() if k in allowed}
         if not updates:
@@ -187,13 +187,13 @@ class UserStore:
             return cursor.rowcount > 0
 
     def delete_user(self, user_id: str) -> bool:
-        """Xóa user. Không cho phép xóa admin cuối cùng."""
+        """Delete user. Cannot delete the last admin."""
         user = self.get_by_id(user_id)
         if not user:
             return False
 
         if user.role == "admin":
-            # Đếm admin còn lại
+            # Count remaining admins
             with sqlite3.connect(self.db_path) as conn:
                 cursor = conn.execute(
                     "SELECT COUNT(*) FROM users WHERE role = 'admin' AND id != ?",
@@ -212,7 +212,7 @@ class UserStore:
     # ── Authentication ───────────────────────────────────────
 
     def verify_password(self, username: str, password: str) -> Optional[User]:
-        """Verify password. Trả về User nếu đúng, None nếu sai."""
+        """Verify password. Returns User if correct, None if wrong."""
         user = self.get_by_username(username)
         if not user or not user.is_active:
             return None
@@ -224,7 +224,7 @@ class UserStore:
     def change_password(
         self, user_id: str, old_password: str, new_password: str
     ) -> bool:
-        """Đổi mật khẩu. Trả về True nếu thành công."""
+        """Change password. Returns True if successful."""
         user = self.get_by_id(user_id)
         if not user:
             return False
@@ -254,19 +254,19 @@ class UserStore:
     # ── Bootstrap ────────────────────────────────────────────
 
     def ensure_admin(self, secret_store=None) -> None:
-        """Tạo user admin mặc định nếu chưa có admin nào.
+        """Create default admin user if no admin exists.
 
-        Nếu SecretStore có auth.password_hash cũ → migrate sang bảng users.
+        If SecretStore has old auth.password_hash → migrate to users table.
         """
-        # Kiểm tra đã có admin chưa
+        # Check if admin already exists
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.execute(
                 "SELECT COUNT(*) FROM users WHERE role = 'admin'"
             )
             if cursor.fetchone()[0] > 0:
-                return  # Đã có admin
+                return  # Admin already exists
 
-        # Thử migrate từ SecretStore (password cũ)
+        # Try migrate from SecretStore (old password)
         migrated = False
         if secret_store:
             old_hash = secret_store.get("auth.password_hash")
@@ -285,16 +285,16 @@ class UserStore:
                         )
                         conn.commit()
 
-                    # Xóa auth cũ khỏi SecretStore
+                    # Remove old auth from SecretStore
                     secret_store.delete("auth.password_hash")
                     secret_store.delete("auth.first_login")
                     logger.info("Migrated admin user from SecretStore")
                     migrated = True
                 except sqlite3.IntegrityError:
-                    pass  # username "admin" đã tồn tại
+                    pass  # username "admin" already exists
 
         if not migrated:
-            # Tạo admin mặc định với password "admin"
+            # Create default admin with password "admin"
             self.create_user(
                 username="admin",
                 password="admin",

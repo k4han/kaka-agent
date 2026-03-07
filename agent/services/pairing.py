@@ -1,13 +1,13 @@
-"""Pairing Service — Quản lý liên kết kênh liên lạc với dashboard.
+"""Pairing Service — Manages channel-to-dashboard linking.
 
 Flow:
-1. Admin tạo mã pair 6 số trên dashboard (TTL 5 phút)
-2. User gửi ``/pair <code>`` trên Telegram/Discord
-3. Hệ thống verify → lưu user vào paired_channels trong ConfigStore
-4. Chỉ paired users mới được tương tác với bot (nếu có ít nhất 1 paired user)
+1. Admin creates 6-digit pair code on dashboard (TTL 5 minutes)
+2. User sends ``/pair <code>`` on Telegram/Discord
+3. System verifies → saves user to paired_channels in ConfigStore
+4. Only paired users can interact with bot (if at least 1 paired user exists)
 
-Pair codes lưu in-memory (mất khi restart — chấp nhận được).
-Paired users lưu persistent trong SecretStore (sqlite).
+Pair codes stored in-memory (lost on restart — acceptable).
+Paired users stored persistently in SecretStore (sqlite).
 """
 
 import logging
@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class PairCode:
-    """Mã pair đang chờ xác nhận."""
+    """Pending pair code."""
 
     code: str
     channel: str
@@ -43,9 +43,9 @@ class PairCode:
 
 
 class PairingService:
-    """Quản lý pairing giữa dashboard và các kênh liên lạc.
+    """Manages pairing between dashboard and communication channels.
 
-    Paired users lưu tại ``paired_channels.{channel}`` trong SecretStore.
+    Paired users stored at ``paired_channels.{channel}`` in SecretStore.
     Format: list of ``{"chat_id": "...", "username": "...", "paired_at": "..."}``
     """
 
@@ -65,7 +65,7 @@ class PairingService:
         Returns:
             {"code": "123456", "expires_in": 300, "channel": "telegram"}
         """
-        # Xóa code cũ cho channel này
+        # Clear old code for this channel
         self._cleanup_expired()
 
         code = "".join(
@@ -89,16 +89,16 @@ class PairingService:
     def verify_code(
         self, code: str, channel: str, chat_id: str, username: str = ""
     ) -> bool:
-        """Verify mã pair và lưu user nếu hợp lệ.
+        """Verify pair code and save user if valid.
 
         Args:
-            code: Mã 6 số
-            channel: Tên kênh
-            chat_id: ID chat/user trên kênh đó
-            username: Username hiển thị (optional)
+            code: 6-digit code
+            channel: Channel name
+            chat_id: Chat/user ID on that channel
+            username: Display username (optional)
 
         Returns:
-            True nếu pair thành công
+            True if pair successful
         """
         self._cleanup_expired()
 
@@ -113,10 +113,10 @@ class PairingService:
             del self._active_codes[channel]
             return False
 
-        # Pair thành công — lưu vào config
+        # Pair successful — save to config
         self._save_paired_user(channel, chat_id, username)
 
-        # Xóa code đã dùng
+        # Delete used code
         del self._active_codes[channel]
         logger.info(
             "User paired: channel=%s chat_id=%s username=%s",
@@ -129,26 +129,26 @@ class PairingService:
     # ── Paired Users Management ──────────────────────────────
 
     def get_paired_users(self, channel: str) -> list[dict]:
-        """Lấy danh sách users đã pair cho channel."""
+        """Get list of paired users for channel."""
         users = self._secrets.get(f"paired_channels.{channel}", [])
         if not isinstance(users, list):
             return []
         return users
 
     def is_paired(self, channel: str, chat_id: str) -> bool:
-        """Kiểm tra user đã pair chưa."""
+        """Check if user is already paired."""
         users = self.get_paired_users(channel)
         return any(str(u.get("chat_id")) == str(chat_id) for u in users)
 
     def has_any_paired(self, channel: str) -> bool:
-        """Kiểm tra channel có ít nhất 1 paired user không."""
+        """Check if channel has at least 1 paired user."""
         return len(self.get_paired_users(channel)) > 0
 
     def unpair(self, channel: str, chat_id: str) -> bool:
-        """Xóa pairing cho user.
+        """Remove pairing for user.
 
         Returns:
-            True nếu đã xóa thành công
+            True if successfully deleted
         """
         users = self.get_paired_users(channel)
         original_len = len(users)
@@ -162,7 +162,7 @@ class PairingService:
         return True
 
     def get_active_code(self, channel: str) -> Optional[dict]:
-        """Lấy code đang active cho channel (nếu có)."""
+        """Get active code for channel (if any)."""
         self._cleanup_expired()
         active = self._active_codes.get(channel)
         if not active or active.is_expired:
@@ -178,10 +178,10 @@ class PairingService:
     def _save_paired_user(
         self, channel: str, chat_id: str, username: str
     ) -> None:
-        """Lưu paired user vào ConfigStore."""
+        """Save paired user to ConfigStore."""
         users = self.get_paired_users(channel)
 
-        # Nếu đã pair rồi → update username
+        # If already paired → update username
         for u in users:
             if str(u.get("chat_id")) == str(chat_id):
                 u["username"] = username
@@ -200,7 +200,7 @@ class PairingService:
         self._secrets.set(f"paired_channels.{channel}", users)
 
     def _cleanup_expired(self) -> None:
-        """Xóa các code đã hết hạn."""
+        """Remove expired codes."""
         expired = [
             ch for ch, pc in self._active_codes.items() if pc.is_expired
         ]

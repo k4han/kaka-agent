@@ -1,7 +1,7 @@
 """Config Store - Manages configuration storage for bots and dashboard.
 
-Default values được lấy từ agent.config.settings (single source of truth).
-User customize qua ~/.kaka-agent/config.yaml.
+Default values are loaded from agent.config.settings (single source of truth).
+User customization via ~/.kaka-agent/config.yaml.
 """
 
 import asyncio
@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 def _build_default_config() -> Dict[str, Any]:
-    """Build DEFAULT_CONFIG từ settings — không hardcode defaults ở đây."""
+    """Build DEFAULT_CONFIG from settings — no hardcoded defaults here."""
     from agent.config import settings
 
     return {
@@ -117,11 +117,11 @@ class ConfigStore:
 
     def get(self, key: str, default: Any = None) -> Any:
         """Get a configuration value using dot notation.
-        Nếu không có trong yaml và secret, sẽ tự động tra cứu fallback từ settings.
+        If not in yaml/secret, automatically falls back to settings.
 
         Args:
             key: Key in dot notation (e.g., 'bots.telegram.token')
-            default: Custom default override (hiếm khi dùng)
+            default: Custom default override (rarely used)
 
         Returns:
             Configuration value
@@ -138,7 +138,7 @@ class ConfigStore:
 
         # Override by settings dynamically if not exist in yaml/secrets
         if value is None:
-            # Tra cứu trên settings
+            # Fallback to settings lookup
             from agent.config import settings
             val_from_settings = settings
             try:

@@ -2,7 +2,7 @@ from agent.interfaces.base import BaseInterface
 
 
 class ApiInterface(BaseInterface):
-    """REST API Interface cho external access hoặc mobile client."""
+    """REST API Interface for external access or mobile client."""
 
     def __init__(self):
         self._running = False
@@ -12,9 +12,9 @@ class ApiInterface(BaseInterface):
         return self._running
 
     async def start(self) -> None:
-        """Khởi động API Server."""
+        """Start API Server."""
         self._running = True
 
     async def stop(self) -> None:
-        """Dừng API Server."""
+        """Stop API Server."""
         self._running = False

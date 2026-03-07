@@ -1,7 +1,7 @@
-"""Memory Service — Quản lý conversation history và memory trimming.
+"""Memory Service — Manages conversation history and memory trimming.
 
-Tách từ AgentFacade để giảm responsibilities (SRP).
-Xử lý: clear_history, trim_messages, get_thread_history.
+Separated from AgentFacade for SRP.
+Handles: clear_history, trim_messages, get_thread_history.
 """
 
 import logging
@@ -15,9 +15,9 @@ logger = logging.getLogger(__name__)
 
 
 class MemoryService:
-    """Quản lý conversation memory cho agent.
+    """Manages conversation memory for agent.
 
-    Cần inject compiled agent (có checkpointer) để thao tác trên memory.
+    Requires injected compiled agent (with checkpointer) for memory operations.
     """
 
     def __init__(self, agent=None):
@@ -33,21 +33,21 @@ class MemoryService:
         self._agent = agent
 
     def _get_config(self, thread_id: str, **metadata) -> dict:
-        """Tạo runnable config cho LangGraph."""
+        """Create runnable config for LangGraph."""
         return {
             "configurable": {"thread_id": thread_id, **metadata},
             "recursion_limit": settings.recursion_limit,
         }
 
     async def clear_history(self, thread_id: str) -> bool:
-        """Xóa toàn bộ memory của user thread này."""
+        """Clear all memory for this user thread."""
         if not self._agent:
             logger.warning("No agent set for MemoryService")
             return False
 
         try:
-            # Dùng duck typing để kiểm tra checkpointer có hỗ trợ adelete_thread hay không
-            # thay vì import trực tiếp HybridSqliteSaver (tránh vi phạm architecture layer)
+            # Use duck typing to check if checkpointer supports adelete_thread
+            # instead of importing HybridSqliteSaver directly (avoids architecture layer violation)
             if hasattr(self._agent.checkpointer, "adelete_thread"):
                 await self._agent.checkpointer.adelete_thread(thread_id)
                 logger.info(f"Deleted checkpoint data for thread {thread_id}")
@@ -69,7 +69,7 @@ class MemoryService:
     async def trim_messages(
         self, thread_id: str, max_tokens: int = 48000, strategy: str = "last"
     ) -> int:
-        """Giới hạn memory bằng cách trim messages cũ."""
+        """Limit memory by trimming old messages."""
         if not self._agent:
             return 0
 
@@ -110,7 +110,7 @@ class MemoryService:
             return 0
 
     def get_thread_history(self, thread_id: str) -> list:
-        """Lấy danh sách messages trong thread."""
+        """Get list of messages in thread."""
         if not self._agent:
             return []
         try:

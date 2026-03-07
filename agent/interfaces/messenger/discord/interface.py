@@ -103,7 +103,7 @@ class DiscordBot(BaseMessengerBot):
                 content = content.replace(f"<@!{mention.id}>", "").strip()
 
             if not content:
-                await message.reply("👋 Xin chào! Gửi tin nhắn để chat với AI.")
+                await message.reply("👋 Hello! Send a message to chat with AI.")
                 return
 
             user_id = str(message.author.id)
@@ -116,7 +116,7 @@ class DiscordBot(BaseMessengerBot):
 
             if not self.pairing_service or not self.pairing_service.is_paired("discord", user_id):
                 await message.reply(
-                    "⚠️ Bạn chưa liên kết với dashboard. Vui lòng chat `/pair <code>` để bắt đầu."
+                    "⚠️ You are not linked to dashboard. Please chat `/pair <code>` to start."
                 )
                 return
 
@@ -140,8 +140,8 @@ class DiscordBot(BaseMessengerBot):
         parts = content.strip().split(maxsplit=1)
         if len(parts) < 2 or not parts[1].strip():
             await message.reply(
-                "⚠️ Cú pháp: `/pair <mã 6 số>`\n"
-                "Lấy mã pair trên Dashboard → Channels."
+                "⚠️ Syntax: `/pair <6-digit code>`\n"
+                "Get pair code from Dashboard → Channels."
             )
             return
 
@@ -161,11 +161,11 @@ class DiscordBot(BaseMessengerBot):
             )
 
         if success:
-            await message.reply("✅ Liên kết thành công! Bạn đã được pair với dashboard.")
+            await message.reply("✅ Link successful! You are now paired with the dashboard.")
         else:
             await message.reply(
-                "❌ Mã không hợp lệ hoặc đã hết hạn.\n"
-                "Vui lòng tạo mã mới trên Dashboard."
+                "❌ Invalid or expired code.\n"
+                "Please create a new code on Dashboard."
             )
 
     async def _send_long_message(self, channel, text: str, max_length: int = 2000):

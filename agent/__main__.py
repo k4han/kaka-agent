@@ -27,13 +27,13 @@ logger = logging.getLogger(__name__)
 
 async def shutdown(interface_registry, bot_manager, scheduler):
     """Gracefully shutdown the application."""
-    logger.info("Bắt đầu tắt ứng dụng an toàn (Graceful shutdown)...")
+    logger.info("Starting graceful shutdown...")
 
     # 1. Stop all interfaces (Dashboard, Telegram, Discord...)
     if interface_registry:
         await interface_registry.teardown_all()
 
-    # Lấy danh sách checkpointers TRƯỚC khi dọn dẹp biến, dù bot_manager đã không còn chạy task riêng
+    # Get checkpointers list BEFORE cleanup
     checkpointers_to_close = []
     if bot_manager:
         checkpointers_to_close = bot_manager.get_all_checkpoints()
@@ -71,9 +71,9 @@ async def shutdown(interface_registry, bot_manager, scheduler):
     logger.info("Graceful shutdown complete. Bye!")
 
 async def run_agent():
-    logger.info("🚀 Khởi động Kaka-Agent v2...")
+    logger.info("🚀 Starting Kaka-Agent v2...")
 
-    # 1. Khởi tạo Core Services
+    # 1. Initialize Core Services
     init_services(agent_factory=AgentFacade)
 
     config_store = ServiceRegistry.get(ConfigStore)
@@ -81,22 +81,22 @@ async def run_agent():
     bot_manager = ServiceRegistry.get(BotManager)
     scheduler = ServiceRegistry.get(SchedulerService)
 
-    # 1.1 Chuyển working directory
+    # 1.1 Set working directory
     working_dir = Path(config_store.get("agent.working_dir") or config_store.get("working_dir")).expanduser().resolve()
     if working_dir.is_dir():
         os.chdir(working_dir)
         logger.info(f"📂 Working directory: {working_dir}")
     else:
-        logger.warning(f"⚠️ Working directory không tồn tại: {working_dir}, giữ nguyên {Path.cwd()}")
+        logger.warning(f"⚠️ Working directory does not exist: {working_dir}, keeping {Path.cwd()}")
 
     # Start scheduler
     try:
         await scheduler.start()
         logger.info("⏰ Scheduler service started")
     except Exception as e:
-        logger.warning(f"⚠️ Khởi động scheduler thất bại: {e}")
+        logger.warning(f"⚠️ Scheduler startup failed: {e}")
 
-    # 2. Đăng ký & Khởi chạy các Interfaces
+    # 2. Register & Start Interfaces
     # 2.1 Dashboard
     if config_store.get("dashboard.enabled"):
         dashboard = DashboardInterface(
@@ -139,12 +139,12 @@ async def run_agent():
             )
 
     try:
-        # Chạy vĩnh viễn cho đến khi bị huỷ
+        # Run forever until cancelled
         while True:
             await asyncio.sleep(3600)
     except (asyncio.CancelledError, KeyboardInterrupt):
-        # KeyboardInterrupt: Ctrl+C trên Windows (không có signal handler)
-        logger.info("Nhận tín hiệu dừng, bắt đầu graceful shutdown...")
+        # KeyboardInterrupt: Ctrl+C on Windows (no signal handler)
+        logger.info("Received stop signal, starting graceful shutdown...")
         await shutdown(interface_registry, bot_manager, scheduler)
 
 def main():

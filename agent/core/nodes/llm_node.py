@@ -12,12 +12,12 @@ def create_llm_call(
     system_prompt: Optional[str] = None,
     agent_type: AgentType = AgentType.CODING,
 ):
-    """Tạo node LLM call với tools đã bind
+    """Create LLM call node with bound tools
 
     Args:
-        llm_with_tools: LLM instance đã bind tools
-        system_prompt: System prompt tùy chỉnh. Nếu None, dùng default system instruction.
-        agent_type: Loại agent — dùng khi system_prompt là None để chọn template.
+        llm_with_tools: LLM instance with bound tools
+        system_prompt: Custom system prompt. If None, uses default system instruction.
+        agent_type: Agent type — used when system_prompt is None to select template.
 
     Returns:
         Function node cho LangGraph
@@ -31,7 +31,7 @@ def create_llm_call(
                 state["working_dir"], agent_type=agent_type
             )
 
-        # Append dynamic context (thời gian hiện tại)
+        # Append dynamic context (current time)
         system_message += get_dynamic_context()
 
         result = llm_with_tools.invoke(

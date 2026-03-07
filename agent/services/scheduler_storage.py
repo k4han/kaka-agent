@@ -185,14 +185,14 @@ class SQLiteTaskStorage(TaskStorage):
                     next_run_time TEXT DEFAULT NULL
                 )
             """)
-            # Migration: thêm cột next_run_time cho bảng đã tồn tại
+            # Migration: add next_run_time column to existing table
             try:
                 await db.execute(
                     "ALTER TABLE scheduled_tasks ADD COLUMN next_run_time TEXT DEFAULT NULL"
                 )
                 logger.info("Migrated scheduled_tasks: added next_run_time column")
             except Exception:
-                pass  # Column đã tồn tại, bỏ qua
+                pass  # Column already exists, skip
             await db.commit()
 
     async def stop(self) -> None:
@@ -323,14 +323,14 @@ class PostgresTaskStorage(TaskStorage):
                     next_run_time TEXT DEFAULT NULL
                 )
             """)
-            # Migration: thêm cột next_run_time nếu chưa có
+            # Migration: add next_run_time column if not exists
             try:
                 await conn.execute(
                     "ALTER TABLE scheduled_tasks ADD COLUMN IF NOT EXISTS next_run_time TEXT DEFAULT NULL"
                 )
                 logger.info("Migrated scheduled_tasks: added next_run_time column (postgres)")
             except Exception:
-                pass  # Column đã tồn tại
+                pass  # Column already exists
             await conn.commit()
 
     async def stop(self) -> None:

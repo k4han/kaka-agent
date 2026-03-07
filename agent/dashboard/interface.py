@@ -12,9 +12,9 @@ logger = logging.getLogger(__name__)
 
 
 class DashboardInterface(BaseInterface):
-    """Giao diện Dashboard web chạy bằng FastAPI.
+    """Web Dashboard interface running with FastAPI.
 
-    Quản lý vòng đời của uvicorn server thay vì khởi chạy trực tiếp qua app.py
+    Manages uvicorn server lifecycle instead of directly launching via app.py
     """
 
     def __init__(
@@ -96,7 +96,7 @@ class DashboardInterface(BaseInterface):
         logger.info("Stopping Dashboard server...")
         self._server.should_exit = True
 
-        # Đợi 1 chút để server xử lý shutdown
+        # Wait a bit for server to process shutdown
         for _ in range(20):
             if not self._running:
                 break

@@ -5,7 +5,7 @@ from .skill_loader import load_skills
 
 
 class AgentType(str, Enum):
-    """Loại agent — mỗi giá trị tương ứng với một system prompt template."""
+    """Agent type — each value corresponds to a system prompt template."""
     CODING = "coding"
     PERSONAL_ASSISTANT = "personal_assistant"
     DOCS_GEN = "docs_gen"

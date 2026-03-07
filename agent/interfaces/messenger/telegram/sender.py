@@ -1,7 +1,7 @@
-"""Telegram Sender — Xử lý formatting, sending, retry cho Telegram messages.
+"""Telegram Sender — Handles formatting, sending, retry for Telegram messages.
 
-Tách từ TelegramBot để giảm responsibilities (SRP).
-Xử lý: HTML formatting, split message, retry on rate limit, fallback.
+Separated from TelegramBot to reduce responsibilities (SRP).
+Handles: HTML formatting, split message, retry on rate limit, fallback.
 """
 
 import asyncio
@@ -43,10 +43,10 @@ class TelegramSender:
         parse_mode: str | None = None,
         max_retries: int = 3,
     ) -> bool:
-        """Edit message an toàn với retry khi bị rate limit.
+        """Edit message safely with retry on rate limit.
 
         Returns:
-            True nếu edit thành công, False nếu thất bại
+            True if edit successful, False if failed
         """
         for attempt in range(max_retries):
             try:
@@ -59,10 +59,10 @@ class TelegramSender:
                 return True
             except Exception as e:
                 error_msg = str(e).lower()
-                # Message not modified — text giống hệt, skip
+                # Message not modified — text identical, skip
                 if "message is not modified" in error_msg:
                     return True
-                # Rate limited — chờ rồi retry
+                # Rate limited — wait then retry
                 if "retry after" in error_msg:
                     retry_after = self._parse_retry_after(str(e))
                     logger.warning(
@@ -73,24 +73,24 @@ class TelegramSender:
                     )
                     await asyncio.sleep(retry_after)
                     continue
-                # Lỗi khác — log và dừng
+                # Other error — log and stop
                 logger.warning("Failed to edit message: %s", e)
                 return False
         return False
 
     @staticmethod
     def _parse_retry_after(error_text: str) -> int:
-        """Parse số giây retry từ Telegram error message."""
+        """Parse retry seconds from Telegram error message."""
         match = re.search(r"retry after (\d+)", error_text.lower())
         if match:
             return int(match.group(1))
         return 5  # Default 5s
 
     async def send_html(self, chat_id: int, html_text: str) -> None:
-        """Gửi HTML message với fallback khi parse lỗi.
+        """Send HTML message with fallback on parse error.
 
-        Nếu Telegram reject HTML (tag không hợp lệ, etc.),
-        tự động retry với parse_mode=None (plain text).
+        If Telegram rejects HTML (invalid tags, etc.),
+        automatically retry with parse_mode=None (plain text).
         """
         try:
             await self._bot.send_message(
@@ -104,7 +104,7 @@ class TelegramSender:
                 logger.warning(
                     "Telegram rejected HTML, falling back to plain text: %s", e
                 )
-                # Fallback: gửi lại không parse HTML
+                # Fallback: send again without HTML parsing
                 await self._bot.send_message(
                     chat_id=chat_id,
                     text=html_text,
@@ -119,20 +119,20 @@ class TelegramSender:
         text: str,
         max_length: int = 4096,
     ):
-        """Gửi message dài bằng cách convert Markdown→HTML rồi split thông minh.
+        """Send long message by converting Markdown→HTML then splitting intelligently.
 
         Flow:
-        1. Convert toàn bộ Markdown → Telegram HTML
-        2. Split HTML theo block boundaries (không cắt giữa code blocks)
-        3. Gửi từng chunk với fallback khi HTML invalid
+        1. Convert entire Markdown → Telegram HTML
+        2. Split HTML by block boundaries (don't cut in code blocks)
+        3. Send each chunk with fallback when HTML invalid
         """
-        # 1. Convert Markdown → HTML trước, rồi mới split
+        # 1. Convert Markdown → HTML first, then split
         html_text = markdown_to_telegram_html(text)
 
         # 2. Split theo block boundaries
         chunks = split_html_message(html_text, max_length)
 
-        # 3. Gửi từng chunk
+        # 3. Send each chunk
         for chunk in chunks:
             await self.send_html(chat_id, chunk)
             if len(chunks) > 1:

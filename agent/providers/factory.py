@@ -8,11 +8,11 @@ from agent.config import settings
 
 
 def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
-    """Factory để tạo LLM instance
+    """Factory to create LLM instance
 
     Args:
-        provider: Nhà cung cấp LLM (zai, openrouter, megallm, google)
-        model: Tên model cụ thể (có thể là format "provider/model")
+        provider: LLM provider (zai, openrouter, megallm, google)
+        model: Specific model name (can be in "provider/model" format)
 
     Returns:
         LLM instance
@@ -20,31 +20,31 @@ def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
     # 1. Resolve model & provider from inputs
     model = model or settings.default_model
 
-    # Nếu model có dạng "provider/model_name", extract provider
+    # If model is in "provider/model_name" format, extract provider
     if model and "/" in model:
         extracted_provider, extracted_model = model.split("/", 1)
-        # Nếu provider không được truyền explicit, dùng cái extract được
+        # If provider not explicitly passed, use extracted one
         if not provider:
             provider = extracted_provider
             model = extracted_model
         else:
-            # Nếu đã có provider explicit, chỉ lấy model name (hoặc giữ nguyên nếu user cố tình)
-            # Ở đây ta ưu tiên input provider, và dùng model name đã tách
+            # If explicit provider already provided, only get model name (or keep as-is if user intentionally)
+            # Here we prioritize input provider, and use separated model name
             model = extracted_model
 
-    # 2. Fallback provider nếu vẫn None (trường hợp model string không có layout provider/)
-    # Lưu ý: settings.default_provider đã bị xóa, nên ta kỳ vọng model string phải chuẩn
-    # hoặc caller phải truyền provider.
+    # 2. Fallback provider if still None (case where model string doesn't have provider/ layout)
+    # Note: settings.default_provider was deleted, so we expect model string to be standard
+    # or caller must pass provider.
     if not provider:
-         # Thử lấy từ default_model settings nếu nó có format chuẩn
+         # Try to get from default_model settings if it has standard format
          default_parts = settings.default_model.split("/", 1)
          if len(default_parts) == 2:
              provider = default_parts[0]
-             # Chỉ dùng default provider, còn model vẫn giữ nguyên giá trị đã resolve ở trên
-             # (trừ khi model là None thì đã gán bằng settings.default_model rồi)
+             # Use default provider only, model keeps resolved value from above
+             # (unless model is None, then already assigned from settings.default_model)
 
     if not provider:
-        raise ValueError("Không xác định được provider. Vui lòng config 'provider/model' hoặc truyền tham số provider.")
+        raise ValueError("Cannot determine provider. Please configure 'provider/model' or pass provider parameter.")
 
 
     # Default factory cho OpenAI-compatible providers
@@ -111,13 +111,13 @@ def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
     }
 
     if provider not in providers_config:
-        raise ValueError(f"Provider '{provider}' không được hỗ trợ. "
-                        f"Các provider hợp lệ: {list(providers_config.keys())}")
+        raise ValueError(f"Provider '{provider}' is not supported. "
+                        f"Valid providers: {list(providers_config.keys())}")
 
     config = providers_config[provider]
-    # Nếu model vẫn None sau mọi nỗ lực (không thể vì settings.default_model), lấy default của provider
+    # If model still None after all attempts (can't happen because settings.default_model), get provider default
     model_name = model or config["default_model"]
 
-    # Dùng factory riêng nếu provider có, ngược lại dùng OpenAI default
+    # Use factory function if provider has one, otherwise use OpenAI default
     factory_fn = config.get("factory", _openai_factory)
     return factory_fn(model_name, config)

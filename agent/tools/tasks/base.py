@@ -103,7 +103,7 @@ class TaskToolkit:
             self.subagents = {}
 
     def _resolve_tools(self, toolkits: List[str]) -> list:
-        """Resolve tên toolkit thành danh sách tool instances."""
+        """Resolve toolkit names to list of tool instances."""
         resolved = []
 
         # Deduplicate toolkits
@@ -144,7 +144,7 @@ class TaskToolkit:
         toolkits: List[str] = None,
         system_prompt: Optional[str] = None,
     ) -> str:
-        """Thực thi ủy quyền task cho sub-agent."""
+        """Execute task delegation to sub-agent."""
 
         toolkits = toolkits or ["web"]
         prompt = system_prompt or DEFAULT_SUB_AGENT_PROMPT
@@ -199,7 +199,7 @@ class TaskToolkit:
             return f"Error executing sub-agent task '{task_name}': {str(e)}"
 
     def get_tools(self) -> list:
-        """Trả về danh sách tools (delegate tool)."""
+        """Return list of tools (delegate tool)."""
 
         subagent_descriptions = ""
         if self.subagents:

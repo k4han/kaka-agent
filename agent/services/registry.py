@@ -7,7 +7,7 @@ get_xxx() wrapper function.
 Usage:
     from agent.services.registry import ServiceRegistry
 
-    # Get instance (tạo mới nếu chưa có)
+    # Get instance (create new if not exists)
     config_store = ServiceRegistry.get(ConfigStore)
 
     # Register custom instance (testing, DI)
@@ -18,7 +18,7 @@ Usage:
     mock_secrets = SecretStore(db_path=":memory:")
     ServiceRegistry.register(SecretStore, mock_secrets)
 
-    # Reset tất cả (testing)
+    # Reset all (testing)
     ServiceRegistry.reset()
 """
 
@@ -33,25 +33,25 @@ T = TypeVar("T")
 class ServiceRegistry:
     """Central registry for service singletons.
 
-    - Lazy initialization: instance chỉ tạo khi cần
-    - Testable: reset() xóa tất cả, register() inject mock
-    - Type-safe: get() trả về đúng type
+    - Lazy initialization: instance only created when needed
+    - Testable: reset() clears all, register() inject mock
+    - Type-safe: get() returns correct type
     """
 
     _instances: dict[type, Any] = {}
 
     @classmethod
     def get(cls, service_type: Type[T]) -> T:
-        """Lấy singleton instance đã được đăng ký.
+        """Get registered singleton instance.
 
         Args:
-            service_type: Class type cần lấy instance
+            service_type: Class type to get instance for
 
         Returns:
             Singleton instance
 
         Raises:
-            RuntimeError: Nếu service chưa được khởi tạo và đăng ký.
+            RuntimeError: If service not initialized and registered.
         """
         if service_type not in cls._instances:
             raise RuntimeError(f"Service '{service_type.__name__}' is not initialized. Call container.init_services() first.")
@@ -59,21 +59,21 @@ class ServiceRegistry:
 
     @classmethod
     def register(cls, service_type: type, instance: Any) -> None:
-        """Đăng ký instance cụ thể (dùng cho testing/DI).
+        """Register specific instance (for testing/DI).
 
         Args:
             service_type: Class type
-            instance: Instance đã tạo sẵn
+            instance: Pre-created instance
         """
         cls._instances[service_type] = instance
 
 
     @classmethod
     def reset(cls) -> None:
-        """Xóa tất cả instances. Dùng cho testing."""
+        """Clear all instances. Used for testing."""
         cls._instances.clear()
 
     @classmethod
     def has(cls, service_type: type) -> bool:
-        """Kiểm tra service đã được khởi tạo chưa."""
+        """Check if service has been initialized."""
         return service_type in cls._instances

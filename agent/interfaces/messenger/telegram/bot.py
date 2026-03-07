@@ -1,4 +1,4 @@
-"""Telegram Command Handlers - Cung cấp logic định tuyến cho TelegramBot."""
+"""Telegram Command Handlers - Provides routing logic for TelegramBot."""
 
 import logging
 
@@ -6,23 +6,25 @@ from aiogram import Dispatcher
 from aiogram.filters import Command
 from aiogram.types import Message
 
+from agent.services.event_bus import Event
+
 logger = logging.getLogger(__name__)
 
 def setup_handlers(dp: Dispatcher, bot_instance):
-    """Đăng ký các lệnh cơ bản và message handler cho Telegram Bot.
+    """Register basic commands and message handler for Telegram Bot.
 
     Args:
-        dp: Dispatcher của aiogram
-        bot_instance: Instance của TelegramBot
+        dp: aiogram Dispatcher
+        bot_instance: TelegramBot instance
     """
 
     @dp.message(Command("start"))
     async def handle_start(message: Message):
         """Handle /start command."""
         await message.answer(
-            "👋 Xin chào! Tôi là AI Agent.\n\n"
-            "Bạn có thể gửi tin nhắn cho tôi và tôi sẽ hỗ trợ bạn.\n"
-            "Dùng /help để xem hướng dẫn."
+            "👋 Hello! I am an AI Agent.\n\n"
+            "You can send me a message and I will help you.\n"
+            "Use /help to see instructions."
         )
 
     @dp.message(Command("help"))
@@ -54,18 +56,18 @@ def setup_handlers(dp: Dispatcher, bot_instance):
             return
         success = await bot_instance.clear_history(user_id)
         if success:
-            await message.answer("🗑️ Đã xóa lịch sử chat. Bắt đầu cuộc trò chuyện mới!")
+            await message.answer("🗑️ Chat history cleared. Start a new conversation!")
         else:
-            await message.answer("⚠️ Không thể xóa lịch sử. Thử lại sau.")
+            await message.answer("⚠️ Cannot clear history. Try again later.")
 
     @dp.message(Command("pair"))
     async def handle_pair(message: Message):
-        """Handle /pair <code> — liên kết user với dashboard."""
+        """Handle /pair <code> — link user with dashboard."""
         args = message.text.strip().split(maxsplit=1)
         if len(args) < 2 or not args[1].strip():
             await message.answer(
-                "⚠️ Cú pháp: /pair <mã 6 số>\n"
-                "Lấy mã pair trên Dashboard → Channels."
+                "⚠️ Syntax: /pair <6-digit code>\n"
+                "Get pair code from Dashboard → Channels."
             )
             return
 
@@ -90,12 +92,12 @@ def setup_handlers(dp: Dispatcher, bot_instance):
 
         if success:
             await message.answer(
-                "✅ Liên kết thành công! Bạn đã được pair với dashboard."
+                "✅ Link successful! You are now paired with the dashboard."
             )
         else:
             await message.answer(
-                "❌ Mã không hợp lệ hoặc đã hết hạn.\n"
-                "Vui lòng tạo mã mới trên Dashboard."
+                "❌ Invalid or expired code.\n"
+                "Please create a new code on Dashboard."
             )
 
     @dp.message()
@@ -104,7 +106,7 @@ def setup_handlers(dp: Dispatcher, bot_instance):
         if not message.text:
             return
 
-        # Pairing guard: nếu đã pair ít nhất 1 user → chỉ respond paired users
+        # Pairing guard: if at least 1 user paired → only respond to paired users
         user_id = str(message.from_user.id)
 
         pairing = getattr(bot_instance, "pairing_service", None)

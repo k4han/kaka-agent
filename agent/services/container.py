@@ -1,4 +1,4 @@
-"""Service Container — Điểm khởi tạo tập trung cho toàn bộ system services."""
+"""Service Container — Central initialization point for all system services."""
 
 import logging
 from typing import Any, Callable, Optional
@@ -19,10 +19,10 @@ logger = logging.getLogger(__name__)
 
 
 def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callable[[], Any]] = None) -> None:
-    """Khởi tạo toàn bộ dependencies theo đúng thứ tự.
+    """Initialize all dependencies in correct order.
 
     Args:
-        db_path: Đường dẫn tuỳ chọn ghi đè db_path cho SchedulerStorage / SecretStore
+        db_path: Optional db_path override for SchedulerStorage / SecretStore
         agent_factory: Dependency inject agent framework callback
     """
     if ServiceRegistry.has(EventBus):
@@ -39,7 +39,7 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
     # Wire ConfigStore ↔ SecretStore (late-binding to break circular dependency)
     config_store.set_secret_store(secret_store)
 
-    # Khởi chạy migration cho secret_store từ config_store (nếu cần)
+    # Run migration for secret_store from config_store (if needed)
     secret_store.start(migrate_data=config_store.get_all(), config_saver=config_store.save)
 
     # Reload config with secrets merged
@@ -48,7 +48,7 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
     user_store = UserStore(db_path=db_path)
     user_store.ensure_admin(secret_store=secret_store)
 
-    # Layer 1: Services phụ thuộc Core
+    # Layer 1: Services depending on Core
     auth_service = AuthService(secret_store=secret_store, user_store=user_store)
     pairing_service = PairingService(secret_store=secret_store)
 
@@ -58,10 +58,10 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
     # BotManager gets InterfaceRegistry for unified lifecycle management
     bot_manager = BotManager(config_store=config_store, event_bus=event_bus, interface_registry=interface_registry)
 
-    # Scheduler lazily tạo storage của nó dựa trên settings
+    # Scheduler lazily creates its storage based on settings
     scheduler = SchedulerService(db_path=db_path, agent_factory=agent_factory, event_bus=event_bus)
 
-    # Đăng ký instance vào Registry để dashboard/tools lấy qua get_xxx() wrapper
+    # Register instance into Registry for dashboard/tools access via get_xxx() wrapper
     ServiceRegistry.register(EventBus, event_bus)
     ServiceRegistry.register(ConfigStore, config_store)
     ServiceRegistry.register(SecretStore, secret_store)
@@ -72,7 +72,7 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
     ServiceRegistry.register(SchedulerService, scheduler)
     ServiceRegistry.register(InterfaceRegistry, interface_registry)
 
-    # Session manager dùng chung cho các BashToolkits
+    # Session manager shared across BashToolkits
     terminal_session_manager = TerminalSessionManager()
     ServiceRegistry.register(TerminalSessionManager, terminal_session_manager)
 

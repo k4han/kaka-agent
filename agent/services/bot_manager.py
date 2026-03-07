@@ -67,7 +67,7 @@ class BotManager:
             self._setup_event_listeners()
 
     def _setup_event_listeners(self) -> None:
-        """Kích hoạt listeners trên EventBus."""
+        """Register listeners on EventBus."""
         if not self._event_bus:
             return
 
@@ -374,7 +374,7 @@ class BotManager:
         return list(self._bots.keys())
 
     async def stop_all(self) -> None:
-        """Stop all running bots với timeout để tránh treo."""
+        """Stop all running bots with timeout to avoid hanging."""
         try:
             await asyncio.wait_for(self._stop_all_inner(), timeout=10.0)
         except asyncio.TimeoutError:
@@ -383,7 +383,7 @@ class BotManager:
             self._bot_instances.clear()
 
     async def _stop_all_inner(self) -> None:
-        """Inner method — stop từng bot."""
+        """Inner method — stop each bot."""
         for name in list(self._bots.keys()):
             if self._bots[name].status == BotStatus.RUNNING:
                 await self.stop(name)

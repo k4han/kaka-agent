@@ -379,7 +379,7 @@ def _create_postgres_checkpointer(uri: str | None = None) -> BaseCheckpointSaver
         )
 
     try:
-        # Kiểm tra thêm psycopg-pool và module async
+        # Also check psycopg-pool and async module
         import psycopg_pool
         from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
         from psycopg import connect

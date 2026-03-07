@@ -39,8 +39,8 @@ class BaseMessengerBot(BaseInterface):
         """Initialize BaseMessengerBot.
 
         Args:
-            bot_name: Tên nhận diện của bot (telegram, discord)
-            token: Token của bot, nếu None sẽ tự động dò từ SecretStore hoặc ConfigStore
+            bot_name: Bot identifier name (telegram, discord)
+            token: Bot token, if None will auto-detect from SecretStore or ConfigStore
             provider: LLM provider
             model: Model name
             working_dir: Working directory for file operations
@@ -64,14 +64,14 @@ class BaseMessengerBot(BaseInterface):
                 "Set it via config, secret store, or pass as parameter."
             )
 
-        # Nếu model chưa có, lấy default model từ config store hoặc settings
+        # If model not set, get default model from config store or settings
         if not model:
             if config_store:
                 model = config_store.get("agent.default_model") or settings.default_model
             else:
                 model = settings.default_model
 
-        # Provider có thể None tại đây, create_llm sẽ tự extract từ model
+        # Provider can be None here, create_llm will extract from model
         resolved_provider = provider
 
         self.provider = resolved_provider
@@ -90,7 +90,7 @@ class BaseMessengerBot(BaseInterface):
 
     @property
     def is_running(self) -> bool:
-        """Kiểm tra bot có đang chạy không."""
+        """Check if bot is running."""
         return self._running
 
 
@@ -100,7 +100,7 @@ class BaseMessengerBot(BaseInterface):
         Args:
             thread_id: Unique identifier for the conversation
             **metadata: Extra metadata (user_id, interface_type, chat_id)
-                        được truyền vào configurable để tools có thể access
+                        passed to configurable so tools can access
 
         Returns:
             Config dictionary
@@ -148,7 +148,7 @@ class BaseMessengerBot(BaseInterface):
     async def astream_message(
         self, message: str, user_id: str, **metadata
     ) -> AsyncGenerator[dict, None]:
-        """Stream response node-by-node từ agent."""
+        """Stream response node-by-node from agent."""
         async for event in self.facade.stream_chat(message, thread_id=user_id, **metadata):
             yield event
 
@@ -173,7 +173,7 @@ class BaseMessengerBot(BaseInterface):
         return AgentFacade.classify_stream_event(last_msg)
 
     async def clear_history(self, user_id: str) -> bool:
-        """Xóa toàn bộ history của user — delegate via Facade."""
+        """Clear all history for user — delegate via Facade."""
         return await self.facade.clear_history(user_id)
 
     async def trim_thread_messages(

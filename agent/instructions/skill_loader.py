@@ -23,10 +23,10 @@ def _get_skills_dirs(working_dir: Optional[str] = None) -> list[Path]:
 
 
 def _parse_frontmatter(content: str) -> dict:
-    """Parse YAML frontmatter từ nội dung SKILL.md.
+    """Parse YAML frontmatter from SKILL.md content.
 
     Returns:
-        Dict với keys: name, description, content (nội dung sau frontmatter)
+        Dict with keys: name, description, content (content after frontmatter)
     """
     match = re.search(r"^---\s*\n(.*?)\n---\s*\n?", content, re.DOTALL)
     if not match:
@@ -52,7 +52,7 @@ def _scan_skills(working_dir: Optional[str] = None) -> dict[str, dict]:
     skills: dict[str, dict] = {}
     dirs = _get_skills_dirs(working_dir)
 
-    # Duyệt ngược: global trước, project sau → project ghi đè global
+    # Scan in reverse: global first, project second → project overrides global
     for skills_dir in reversed(dirs):
         if not skills_dir.exists():
             continue
@@ -104,18 +104,18 @@ def load_skills(working_dir: Optional[str] = None) -> str:
 
 
 def load_skill_detail(skill_name: str, working_dir: Optional[str] = None) -> str:
-    """Đọc chi tiết một skill, ưu tiên project-level trước, global sau.
+    """Read detail of one skill, prioritizing project-level first, then global.
 
     Args:
-        skill_name: Tên folder của skill (e.g., "web-test", "pdf-processing")
-        working_dir: Working directory để tìm project-level skills
+        skill_name: Skill folder name (e.g., "web-test", "pdf-processing")
+        working_dir: Working directory to find project-level skills
 
     Returns:
-        Markdown string với format: # Skill: <name>\n\n<content>
+        Markdown string with format: # Skill: <name>\n\n<content>
     """
     dirs = _get_skills_dirs(working_dir)
 
-    # Tìm skill theo thứ tự ưu tiên: project-level trước, global sau
+    # Find skill in priority order: project-level first, then global
     for skills_dir in dirs:
         skill_path = skills_dir / skill_name / "SKILL.md"
         if skill_path.exists():
@@ -127,17 +127,17 @@ def load_skill_detail(skill_name: str, working_dir: Optional[str] = None) -> str
             except Exception as e:
                 return f"# Error\n\nError reading skill '{skill_name}': {str(e)}"
 
-    # Không tìm thấy → liệt kê available skills
+    # Not found → list available skills
     all_skills = _scan_skills(working_dir)
     available = ", ".join(all_skills.keys()) or "None"
     return f"# Error\n\nSkill '{skill_name}' not found.\n\n**Available skills:** {available}"
 
 
 def list_available_skills(working_dir: Optional[str] = None) -> list[dict]:
-    """Liệt kê tất cả skills với thông tin chi tiết.
+    """List all skills with detailed information.
 
     Returns:
-        List các dict chứa thông tin skill: {folder, name, description}
+        List of dicts containing skill info: {folder, name, description}
     """
     skills = _scan_skills(working_dir)
     return [

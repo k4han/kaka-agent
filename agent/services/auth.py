@@ -1,7 +1,7 @@
-"""Auth Service — Quản lý xác thực cho dashboard.
+"""Auth Service — Dashboard authentication management.
 
-- JWT token lưu trong HttpOnly cookie
-- Phụ thuộc UserStore để tra cứu user
+- JWT token stored in HttpOnly cookie
+- Depends on UserStore for user lookup
 """
 
 import logging
@@ -19,10 +19,10 @@ logger = logging.getLogger(__name__)
 
 
 class AuthService:
-    """Quản lý xác thực dashboard.
+    """Dashboard authentication management.
 
-    - Phụ thuộc UserStore để kiểm tra password
-    - JWT secret lưu tại ``auth.jwt_secret`` trong SecretStore
+    - Depends on UserStore for password verification
+    - JWT secret stored at ``auth.jwt_secret`` in SecretStore
     """
 
     def __init__(self, secret_store: SecretStore, user_store: UserStore):
@@ -37,7 +37,7 @@ class AuthService:
     # ── Setup ────────────────────────────────────────────────
 
     def _ensure_defaults(self) -> None:
-        """Khởi tạo JWT secret nếu chưa có."""
+        """Initialize JWT secret if not exists."""
         if not self._secrets.get("auth.jwt_secret"):
             self._secrets.set("auth.jwt_secret", secrets.token_hex(32))
 
@@ -50,14 +50,14 @@ class AuthService:
     # ── Rate Limiting ────────────────────────────────────────
 
     def _check_rate_limit(self) -> bool:
-        """Kiểm tra rate limit. Trả về True nếu được phép thử."""
+        """Check rate limit. Returns True if allowed to try."""
         now = time.time()
 
-        # Đang bị lock?
+        # Currently locked?
         if now < self._locked_until:
             return False
 
-        # Xóa attempts cũ hơn 60s
+        # Clear attempts older than 60s
         self._login_attempts = [t for t in self._login_attempts if now - t < 60]
 
         if len(self._login_attempts) >= settings.auth.max_login_attempts:
@@ -73,20 +73,20 @@ class AuthService:
 
     @property
     def lockout_remaining(self) -> int:
-        """Số giây còn lại bị lock. 0 nếu không bị lock."""
+        """Seconds remaining until lock expires. 0 if not locked."""
         remaining = self._locked_until - time.time()
         return max(0, int(remaining))
 
     # ── Password ─────────────────────────────────────────────
 
     def change_password(self, user_id: str, old_password: str, new_password: str) -> bool:
-        """Đổi mật khẩu. Trả về True nếu thành công."""
+        """Change password. Returns True if successful."""
         return self._users.change_password(user_id, old_password, new_password)
 
     # ── JWT Token ────────────────────────────────────────────
 
     def create_token(self, user_id: str, username: str, role: str) -> str:
-        """Tạo JWT session token."""
+        """Create JWT session token."""
         payload = {
             "sub": user_id,
             "username": username,
@@ -97,7 +97,7 @@ class AuthService:
         return jwt.encode(payload, self._jwt_secret, algorithm="HS256")
 
     def verify_token(self, token: str) -> Optional[dict]:
-        """Verify JWT token. Trả về payload nếu hợp lệ, None nếu không."""
+        """Verify JWT token. Returns payload if valid, None otherwise."""
         try:
             payload = jwt.decode(token, self._jwt_secret, algorithms=["HS256"])
             return payload
@@ -109,17 +109,17 @@ class AuthService:
     # ── Login Flow ───────────────────────────────────────────
 
     def login(self, username: str, password: str) -> dict:
-        """Xử lý login. Trả về dict với status và token nếu thành công.
+        """Process login. Returns dict with status and token if successful.
 
         Returns:
             {"ok": True, "token": "...", "must_change_password": bool}
-            hoặc {"ok": False, "error": "..."}
+            or {"ok": False, "error": "..."}
         """
         if not self._check_rate_limit():
             remaining = self.lockout_remaining
             return {
                 "ok": False,
-                "error": f"Quá nhiều lần thử. Thử lại sau {remaining}s.",
+                "error": f"Too many attempts. Try again after {remaining}s.",
                 "locked_until": remaining,
             }
 
@@ -127,9 +127,9 @@ class AuthService:
 
         user = self._users.verify_password(username, password)
         if not user:
-            return {"ok": False, "error": "Tên đăng nhập hoặc mật khẩu không đúng"}
+            return {"ok": False, "error": "Invalid username or password"}
 
-        # Xóa attempts khi login thành công
+        # Clear attempts on successful login
         self._login_attempts.clear()
 
         token = self.create_token(user.id, user.username, user.role)

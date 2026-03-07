@@ -14,14 +14,14 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class Event:
-    """Một event trong hệ thống."""
+    """An event in the system."""
 
     type: str  # "bot-status", "bot_message_processed", "schedule-update", "config-change", "log", "send-notification"
     data: dict = field(default_factory=dict)
     timestamp: str = field(default_factory=lambda: datetime.now().isoformat())
 
     def to_sse(self) -> str:
-        """Format thành SSE message."""
+        """Format as SSE message."""
         import json
 
         return f"event: {self.type}\ndata: {json.dumps(self.data)}\n\n"
@@ -30,9 +30,9 @@ class Event:
 class EventBus:
     """In-memory pub/sub event bus.
 
-    - Producers gọi publish(event) để broadcast
-    - Consumers gọi subscribe() để nhận asyncio.Queue
-    - Mỗi SSE connection = 1 subscriber
+    - Producers call publish(event) to broadcast
+    - Consumers call subscribe() to receive asyncio.Queue
+    - Each SSE connection = 1 subscriber
     """
 
     def __init__(self):
@@ -40,7 +40,7 @@ class EventBus:
         self._lock = asyncio.Lock()
 
     async def publish(self, event: Event) -> None:
-        """Broadcast event tới tất cả subscribers."""
+        """Broadcast event to all subscribers."""
         async with self._lock:
             dead: list[asyncio.Queue] = []
             for queue in self._subscribers:
@@ -48,19 +48,19 @@ class EventBus:
                     queue.put_nowait(event)
                 except asyncio.QueueFull:
                     dead.append(queue)
-            # Cleanup subscribers bị full (client disconnect / quá chậm)
+            # Cleanup dead subscribers (client disconnect / too slow)
             for q in dead:
                 self._subscribers.remove(q)
 
     async def subscribe(self) -> asyncio.Queue[Event]:
-        """Đăng ký nhận events. Trả về Queue để consumer await."""
+        """Subscribe to events. Returns Queue for consumer to await."""
         queue: asyncio.Queue[Event] = asyncio.Queue(maxsize=100)
         async with self._lock:
             self._subscribers.append(queue)
         return queue
 
     async def unsubscribe(self, queue: asyncio.Queue[Event]) -> None:
-        """Hủy đăng ký subscriber."""
+        """Unsubscribe subscriber."""
         async with self._lock:
             try:
                 self._subscribers.remove(queue)

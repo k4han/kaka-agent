@@ -66,7 +66,7 @@ class SchedulerService:
         # Initialize Storage (create tables, etc.)
         await self.storage.start()
 
-        # Create & start APScheduler với đúng timezone
+        # Create & start APScheduler with correct timezone
         tz = zoneinfo.ZoneInfo(settings.scheduler.timezone)
         self._scheduler = AsyncIOScheduler(timezone=tz)
         self._scheduler.start()
@@ -108,8 +108,8 @@ class SchedulerService:
         max_jobs = settings.scheduler.max_jobs_per_user
         if len(existing) >= max_jobs:
             raise ValueError(
-                f"Bạn đã đạt giới hạn {max_jobs} scheduled jobs. "
-                f"Vui lòng hủy jobs cũ trước khi tạo mới."
+                f"You have reached the limit of {max_jobs} scheduled jobs. "
+                f"Please delete old jobs before creating new ones."
             )
 
         job_id = f"sched_{uuid.uuid4().hex[:12]}"
@@ -117,13 +117,13 @@ class SchedulerService:
         now = datetime.now()
         now_iso = now.isoformat()
 
-        # Tính next_run_time ngay lúc tạo job
+        # Calculate next_run_time at job creation time
         if schedule_type == "once":
             delay = schedule_params.get("delay_minutes", 0)
             next_run_time = (now + timedelta(minutes=delay)).isoformat()
         elif schedule_type == "interval":
             next_run_time = (now + timedelta(**schedule_params)).isoformat()
-        else:  # cron: APScheduler tự tính
+        else:  # cron: APScheduler calculates itself
             next_run_time = None
 
         task_meta = ScheduledTask(
@@ -285,14 +285,14 @@ class SchedulerService:
 
         logger.info("Executing scheduled job %s: %s", job_id, task.task)
 
-        # 1. Tạo block AgentFacade cho job này (Isolated)
+        # 1. Create isolated AgentFacade block for this job
         if not self._agent_factory:
             logger.error("agent_factory not provided to SchedulerService, cannot execute job %s", job_id)
             return
 
         facade = self._agent_factory()
 
-        # Dùng scheduler job_id riêng biệt chạy agent (để quá trình reasoning list_tool không ô nhiễm log user chat)
+        # Use separate scheduler job_id to run agent (so reasoning process doesn't pollute user chat log)
         job_thread_id = f"sched_exec_{job_id}"
 
         user_thread_id = task.chat_id if task.user_id == "dashboard" else task.user_id
@@ -314,7 +314,7 @@ class SchedulerService:
                         "message": (
                             f"⏰ Scheduled task timeout: "
                             f"{task.description or task.task[:80]}\n"
-                            f"Job bị hủy sau 5 phút."
+                            f"Job was cancelled after 5 minutes."
                         ),
                     },
                 )
@@ -331,32 +331,31 @@ class SchedulerService:
                         "interface_type": task.interface_type,
                         "chat_id": task.chat_id,
                         "message": (
-                            f"❌ Scheduled task thất bại: "
+                            f"❌ Scheduled task failed: "
                             f"{task.description or task.task[:80]}\n"
-                            f"Lỗi: {e}"
+                            f"Error: {e}"
                         ),
                     },
                 )
             )
             return
 
-        # 3. Inject message vào user's thread (nơi cài đặt lịch)
+        # 3. Inject message into user's thread (where schedule was created)
         try:
             await facade.inject_exchange(
                 human_content=f"[Scheduled Task] {task.task}",
                 ai_content=response,
                 thread_id=user_thread_id,
-                # Metadata pass qua để có thể được dùng bởi checkpointer (tuỳ nhu cầu của tools)
+                # Metadata passed through for checkpointer access (depends on tool needs)
                 user_id=task.user_id,
                 interface_type=task.interface_type,
                 chat_id=task.chat_id
             )
         except Exception as e:
-            # Drop silent log nếu inject fail (ví dụ memory saver lỗi nào đó),
-            # vẫn tiếp tục gửi notifier tới enduser
-            logger.warning("inject_exchange failed for job %s vào thread %s: %s", job_id, user_thread_id, e)
+            # Silent log drop if inject fails (e.g., memory saver error), still send notification to end user
+            logger.warning("inject_exchange failed for job %s into thread %s: %s", job_id, user_thread_id, e)
 
-        # 4. Gửi notification message thông báo lên ứng dụng cuối cho user
+        # 4. Send notification message to end user application
         header = f"📅 **Scheduled Task**: {task.description or task.task[:80]}\n\n"
         await self._publish_event(
             Event(
@@ -369,12 +368,12 @@ class SchedulerService:
             )
         )
 
-        # Cập nhật trạng thái sau khi chạy
+        # Update status after running
         if task.schedule_type == "once":
-            # One-shot: deactivate sau khi chạy
+            # One-shot: deactivate after running
             await self.storage.update_task_status(job_id, False)
         elif task.schedule_type == "interval":
-            # Cập nhật next_run_time = bây giờ + interval
+            # Update next_run_time = now + interval
             try:
                 next_run = datetime.now() + timedelta(**task.schedule_params)
                 await self.storage.update_next_run_time(job_id, next_run.isoformat())
@@ -392,20 +391,20 @@ class SchedulerService:
         now = datetime.now()
         for task in active_tasks:
             if task.schedule_type in ("once", "interval"):
-                # Kiểm tra dựa trên next_run_time (chính xác hơn cách cũ)
+                # Check based on next_run_time (more accurate than old method)
                 next_run_str = task.next_run_time
                 if next_run_str:
                     try:
                         next_run_dt = datetime.fromisoformat(next_run_str)
                         if task.schedule_type == "once" and now > next_run_dt:
-                            # One-shot đã qua hạn, bỏ qua
+                            # One-shot expired, skip
                             skipped_stale.append(task.job_id)
                             continue
-                        # Interval: next_run_time vẫn trong tương lai, giữ lại
+                        # Interval: next_run_time still in future, keep
                     except Exception:
                         pass
                 elif task.schedule_type == "once":
-                    # Không có next_run_time (record cũ): fallback tính từ created_at
+                    # No next_run_time (old record): fallback calculate from created_at
                     try:
                         delay = task.schedule_params.get("delay_minutes", 0)
                         created_dt = datetime.fromisoformat(task.created_at)
@@ -438,7 +437,7 @@ class SchedulerService:
             trigger = CronTrigger(**task.schedule_params)
 
         elif task.schedule_type == "interval":
-            # Dùng next_run_time từ DB làm start_date (chính xác qua các lần restart)
+            # Use next_run_time from DB as start_date (accurate across restarts)
             interval_delta = timedelta(**task.schedule_params)
             if task.next_run_time:
                 try:
@@ -446,19 +445,19 @@ class SchedulerService:
                 except Exception:
                     start_date = datetime.now() + interval_delta
             else:
-                # Fallback cho records cũ không có next_run_time
+                # Fallback for old records without next_run_time
                 start_date = datetime.now() + interval_delta
             trigger = IntervalTrigger(**task.schedule_params, start_date=start_date)
 
         elif task.schedule_type == "once":
-            # Dùng next_run_time từ DB (cũ: tính từ created_at + delay)
+            # Use next_run_time from DB (old: calculated from created_at + delay)
             if task.next_run_time:
                 try:
                     run_date = datetime.fromisoformat(task.next_run_time)
                 except Exception:
                     run_date = datetime.now() + timedelta(minutes=5)
             else:
-                # Fallback cho records cũ
+                # Fallback for old records
                 try:
                     created_dt = datetime.fromisoformat(task.created_at)
                     delay = task.schedule_params.get("delay_minutes", 0)
@@ -481,7 +480,7 @@ class SchedulerService:
 
 
     async def _publish_event(self, event: Event) -> None:
-        """Publish event tới EventBus nếu available."""
+        """Publish event to EventBus if available."""
         if self._event_bus:
             try:
                 await self._event_bus.publish(event)

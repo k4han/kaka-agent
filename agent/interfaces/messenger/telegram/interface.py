@@ -125,7 +125,7 @@ class TelegramBot(BaseMessengerBot):
         setup_handlers(self._dp, self)
 
     async def _trim_if_needed(self, user_id: str) -> None:
-        """Trim messages trước khi gọi agent nếu trim enabled."""
+        """Trim messages before calling agent if trim is enabled."""
         if not self._trim_enabled:
             return
         await self.trim_thread_messages(
@@ -141,28 +141,28 @@ class TelegramBot(BaseMessengerBot):
         chat_id: int,
         bot,
     ) -> None:
-        """Xử lý message với node-level streaming.
+        """Handle message with node-level streaming.
 
         Flow:
-        1. Gửi status message placeholder
-        2. Stream qua từng node, tích lũy status lines (chồng lên nhau)
-        3. Khi có final answer → xóa status, gửi kết quả qua _send_long_message
+        1. Send status message placeholder
+        2. Stream through each node, accumulate status lines (overlapping)
+        3. When final answer received → delete status, send result via _send_long_message
 
-        Status message sẽ hiển thị dạng tích lũy:
-            ⏳ Đang xử lý...
+        Status message will display in accumulated form:
+            ⏳ Processing...
             🔧 web_search ✅
             🔧 code_execution
         """
         # Trim messages cũ trước khi gọi agent
         await self._trim_if_needed(user_id)
 
-        # Gửi placeholder
+        # Send placeholder
         loading_text = random.choice(LOADING_MESSAGES)
         status_msg = await bot.send_message(chat_id, loading_text)
         status_lines: list[str] = [loading_text]
         last_status_text = loading_text
         final_text = ""
-        # Track tool names đang chờ kết quả
+        # Track tool names pending results
         pending_tools: list[str] = []
         has_final_status = False
 
@@ -192,12 +192,12 @@ class TelegramBot(BaseMessengerBot):
                     has_final_status = True
                 final_text = last_msg.content or ""
             elif event_type == "tool_call":
-                # Hiển thị text response (nếu có) trước danh sách tool
+                # Display text response (if any) before tool list
                 ai_text = ""
                 if isinstance(last_msg.content, str):
                     ai_text = last_msg.content.strip()
                 elif isinstance(last_msg.content, list):
-                    # content có thể là list[dict] với type="text"
+                    # content can be list[dict] with type="text"
                     ai_text = " ".join(
                         part.get("text", "")
                         for part in last_msg.content
@@ -205,7 +205,7 @@ class TelegramBot(BaseMessengerBot):
                     ).strip()
                 if ai_text:
                     status_lines.append(f"\n💬 {ai_text}")
-                # Thêm dòng cho mỗi tool đang gọi
+                # Add line for each tool being called
                 for name in tool_names:
                     status_lines.append(f"🔧 {name}")
                 pending_tools = list(tool_names)
@@ -216,10 +216,10 @@ class TelegramBot(BaseMessengerBot):
                     )
                     last_status_text = new_text
             elif event_type == "tool_result":
-                # Đánh dấu tools hoàn tất: thêm ✅ vào cuối dòng 🔧
+                # Mark tools complete: add ✅ to end of 🔧 line
                 if pending_tools:
                     for name in pending_tools:
-                        # Tìm dòng "🔧 name" và thêm " ✅"
+                        # Find "🔧 name" line and add " ✅"
                         for i in range(len(status_lines) - 1, -1, -1):
                             if status_lines[i] == f"🔧 {name}":
                                 status_lines[i] = f"🔧 {name} ✅"
@@ -238,13 +238,13 @@ class TelegramBot(BaseMessengerBot):
                     )
                     last_status_text = new_text
 
-        # Xóa status message
+        # Delete status message
         try:
             await bot.delete_message(chat_id, status_msg.message_id)
         except Exception:
-            pass  # Ignore nếu message đã bị xóa
+            pass  # Ignore if message already deleted
 
-        # Gửi final answer
+        # Send final answer
         if final_text and final_text.strip():
             await self._send_long_message(chat_id, final_text)
         else:
@@ -259,7 +259,7 @@ class TelegramBot(BaseMessengerBot):
         chat_id: int,
         bot,
     ) -> None:
-        """Fallback: dùng process_message (invoke) khi streaming fail."""
+        """Fallback: use process_message (invoke) when streaming fails."""
         from aiogram.utils.chat_action import ChatActionSender
 
         # Trim messages cũ trước khi gọi agent
@@ -290,7 +290,7 @@ class TelegramBot(BaseMessengerBot):
         parse_mode: str | None = None,
         max_retries: int = 3,
     ) -> bool:
-        """Edit message an toàn — delegates to TelegramSender."""
+        """Edit message safely — delegates to TelegramSender."""
         if not self._sender:
             return False
         return await self._sender.edit_message_safe(
@@ -303,7 +303,7 @@ class TelegramBot(BaseMessengerBot):
         text: str,
         max_length: int = 4096,
     ):
-        """Gửi message dài — delegates to TelegramSender."""
+        """Send long message — delegates to TelegramSender."""
         if self._sender:
             await self._sender.send_long_message(chat_id, text, max_length)
 
@@ -315,7 +315,7 @@ class TelegramBot(BaseMessengerBot):
         self._setup_aiogram()
         self._running = True
 
-        # Đăng ký với scheduler để nhận notification
+        # Register with scheduler to receive notifications
         try:
             await self._dp.start_polling(self._bot)
         finally:
