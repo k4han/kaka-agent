@@ -22,74 +22,26 @@ from .schemas import HealthResponse
 # ===================== Dashboard App Factory =====================
 
 
-def create_dashboard_app(
+def setup_dashboard_routes(
+    app: FastAPI,
     provider: Optional[str] = None,
     model: Optional[str] = None,
     working_dir: Optional[str] = None,
-) -> FastAPI:
-    """Create FastAPI dashboard application.
+) -> None:
+    """Setup dashboard routes and static files on an existing FastAPI app.
 
     Args:
+        app: The FastAPI application to mount routes onto.
         provider: Default LLM provider
         model: Default model name
         working_dir: Working directory
-
-    Returns:
-        FastAPI application
     """
     # Resolve working directory
     if working_dir is None:
         working_dir = str(Path.home() / "kaka-agent")
 
-    # Get services (already initialized by __main__.py composition root)
-    ServiceRegistry.get(ConfigStore)
-    bot_manager = ServiceRegistry.get(BotManager)
-
     # Static files directory
     static_dir = Path(__file__).parent / "static"
-
-    # Helper Functions can be removed as they are now handled by InterfaceRegistry
-
-    # ===================== Lifespan Handler =====================
-
-    @asynccontextmanager
-    async def lifespan(app: FastAPI):
-        """Lifespan context manager for startup/shutdown events."""
-        yield  # Application runs here
-
-        # Collect checkpointers TRƯỚC khi stop bots (vì stop xóa instances)
-        # Sử dụng public API thay vì truy cập private attributes
-        checkpointers_to_close = bot_manager.get_all_checkpoints()
-
-        # Trả lại trách nhiệm tắt các bot cho bot_manager và interface_registry
-        # Tắt checkpointers
-        closed = set()
-        for cp in checkpointers_to_close:
-            if id(cp) not in closed:
-                try:
-                    await cp.aclose()
-                    closed.add(id(cp))
-                except Exception:
-                    pass
-        if closed:
-            print(f"💾 Flushed & closed {len(closed)} checkpointer(s)")
-
-    # Create app with lifespan
-    app = FastAPI(
-        title="Kaka-Agent Dashboard",
-        description="Web dashboard for managing AI agent and messenger bots",
-        version="0.1.0",
-        lifespan=lifespan,
-    )
-
-    # CORS
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
 
     # Mount static files if directory exists
     if static_dir.exists():
@@ -135,8 +87,6 @@ def create_dashboard_app(
     app.include_router(pairing.router, prefix="/api/pairing", dependencies=[Depends(require_auth)])
     app.include_router(events.router, prefix="/api/events", dependencies=[Depends(require_auth)])
 
-    return app
-
 
 def run_dashboard(
     host: Optional[str] = None,
@@ -159,12 +109,19 @@ def run_dashboard(
     except ImportError:
         raise ImportError("uvicorn is required. Install with: pip install uvicorn")
 
-    app = create_dashboard_app(
+    from agent.interfaces.api.interface import ApiInterface
+
+    # Khởi tạo ApiInterface thay cho FastAPI trực tiếp
+    api_interface = ApiInterface(host=host, port=port)
+    
+    # Khởi tạo DashboardInterface và gắn routes vào
+    dashboard = DashboardInterface(
+        app=api_interface.app,
         provider=provider,
         model=model,
         working_dir=working_dir,
     )
-
+    
     # Resolve host/port: argument > config.yaml > defaults in settings
     config_store = ServiceRegistry.get(ConfigStore)
 
@@ -180,14 +137,14 @@ def run_dashboard(
     # uvicorn.run() mặc định tạo ProactorEventLoop trên Windows, nên cần chạy thủ công
     # qua asyncio.run() với loop_factory để force SelectorEventLoop.
     if sys.platform == "win32":
-        config = uvicorn.Config(app, host=host, port=port)
+        config = uvicorn.Config(api_interface.app, host=api_interface.host, port=api_interface.port)
         server = uvicorn.Server(config)
         asyncio.run(
             server.serve(),
             loop_factory=asyncio.SelectorEventLoop,
         )
     else:
-        uvicorn.run(app, host=host, port=port)
+        uvicorn.run(api_interface.app, host=api_interface.host, port=api_interface.port)
 
 
 if __name__ == "__main__":

@@ -14,6 +14,9 @@ if sys.platform == "win32":
 from agent.core.facade import AgentFacade
 
 # Import interfaces
+# Import interfaces
+from agent.interfaces.api.interface import ApiInterface
+from agent.interfaces.acp.interface import ACPInterface
 from agent.dashboard.interface import DashboardInterface
 from agent.runtime.interface_registry import InterfaceRegistry
 from agent.services.bot_manager import BotManager
@@ -97,15 +100,32 @@ async def run_agent():
         logger.warning(f"⚠️ Scheduler startup failed: {e}")
 
     # 2. Register & Start Interfaces
-    # 2.1 Dashboard
-    if config_store.get("dashboard.enabled"):
-        dashboard = DashboardInterface(
-            host=config_store.get("dashboard.host"),
-            port=config_store.get("dashboard.port"),
-            provider=config_store.get("agent.default_provider") or config_store.get("default_provider"),
-            config_store=config_store,
-        )
-        await interface_registry.register("dashboard", dashboard, auto_start=True)
+
+    # Check if we need the API server (Dashboard or ACP enabled)
+    dashboard_enabled = config_store.get("dashboard.enabled")
+    acp_enabled = config_store.get("acp.enabled", True)  # ACP enabled by default
+
+    if dashboard_enabled or acp_enabled:
+        # 2.1 Start Shared API Server
+        api_interface = ApiInterface(config_store=config_store)
+        await interface_registry.register("api", api_interface, auto_start=True)
+
+        # 2.2 Dashboard
+        if dashboard_enabled:
+            dashboard = DashboardInterface(
+                app=api_interface.app,
+                provider=config_store.get("agent.default_provider") or config_store.get("default_provider"),
+            )
+            await interface_registry.register("dashboard", dashboard, auto_start=True)
+
+        # 2.3 ACP
+        if acp_enabled:
+            acp_facade = AgentFacade(
+                provider=config_store.get("agent.default_provider") or config_store.get("default_provider"),
+                working_dir=str(working_dir)
+            )
+            acp_interface = ACPInterface(facade=acp_facade, app=api_interface.app)
+            await interface_registry.register("acp", acp_interface, auto_start=True)
 
     # 2.2 Bots
 

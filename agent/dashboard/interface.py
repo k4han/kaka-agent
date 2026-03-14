@@ -5,7 +5,6 @@ import logging
 from typing import Optional
 
 from agent.config import settings
-from agent.dashboard.app import create_dashboard_app
 from agent.interfaces.base import BaseInterface
 
 logger = logging.getLogger(__name__)
@@ -14,92 +13,59 @@ logger = logging.getLogger(__name__)
 class DashboardInterface(BaseInterface):
     """Web Dashboard interface running with FastAPI.
 
-    Manages uvicorn server lifecycle instead of directly launching via app.py
+    Registers routes and static files to a shared FastAPI app instance.
     """
 
     def __init__(
         self,
-        host: Optional[str] = None,
-        port: Optional[int] = None,
+        app,
         provider: Optional[str] = None,
         model: Optional[str] = None,
         working_dir: Optional[str] = None,
-        config_store=None,
     ):
-        self.host = host or settings.dashboard.host
-        self.port = port or settings.dashboard.port
-
-        if config_store:
-            self.host = host or config_store.get("dashboard.host", settings.dashboard.host)
-            self.port = port or config_store.get("dashboard.port", settings.dashboard.port)
-
+        """
+        Args:
+            app: The shared FastAPI app instance from ApiInterface.
+            provider: Default LLM provider
+            model: Default model name
+            working_dir: Working directory
+        """
+        self.app = app
         self.provider = provider
         self.model = model
         self.working_dir = working_dir or "."
 
-        self.app = create_dashboard_app(
+        # Mount dashboard routes and static files onto the shared app
+        from agent.dashboard.app import setup_dashboard_routes
+        setup_dashboard_routes(
+            app=self.app,
             provider=self.provider,
             model=self.model,
             working_dir=self.working_dir,
         )
 
-        self._server = None
         self._running = False
-        self._server_task = None
 
     @property
     def is_running(self) -> bool:
         return self._running
 
     async def start(self) -> None:
-        """Start the uvicorn server for Dashboard."""
+        """Start the Dashboard interface lifecycle."""
         if self._running:
             return
 
-        try:
-            import uvicorn
-        except ImportError:
-            raise ImportError("uvicorn is required. Install with: pip install uvicorn")
-
-        config = uvicorn.Config(
-            self.app,
-            host=self.host,
-            port=self.port,
-            log_level="info",
-        )
-        self._server = uvicorn.Server(config)
-
-        # Patch capture_signals to prevent Uvicorn from swallowing Ctrl+C / SIGINT
-        import contextlib
-        @contextlib.contextmanager
-        def _noop_capture_signals():
-            yield
-        self._server.capture_signals = _noop_capture_signals
-
-        logger.info(f"🚀 Starting Kaka-Agent Dashboard at http://{self.host}:{self.port}")
+        logger.info("Dashboard interface started — routes mounted")
         self._running = True
 
+        # Keep alive (registry expects a long-running coroutine)
         try:
-            # Uvicorn server.serve() handle shutdown signals automatically
-            await self._server.serve()
-        except (asyncio.CancelledError, KeyboardInterrupt):
-            logger.info("Dashboard server task cancelled/interrupted.")
-        finally:
-            self._running = False
-            self._server = None
+            while self._running:
+                await asyncio.sleep(1)
+        except asyncio.CancelledError:
+            pass
 
     async def stop(self) -> None:
-        """Stop the dashboard server."""
-        if not self._running or getattr(self, "_server", None) is None:
-            return
-
-        logger.info("Stopping Dashboard server...")
-        self._server.should_exit = True
-
-        # Wait a bit for server to process shutdown
-        for _ in range(20):
-            if not self._running:
-                break
-            await asyncio.sleep(0.1)
-
+        """Stop the dashboard interface."""
+        logger.info("Stopping Dashboard interface...")
         self._running = False

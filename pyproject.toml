@@ -51,6 +51,7 @@ dependencies = [
     "langgraph-checkpoint-postgres>=3.0.4",
     "psycopg[binary]>=3.3.2",
     "langgraph-cli>=0.4.12",
+    "agent-client-protocol>=0.8.1",
 ]
 
 [project.optional-dependencies]

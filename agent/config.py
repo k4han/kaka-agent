@@ -74,10 +74,20 @@ class SchedulerConfig(BaseModel):
 
 
 class DashboardConfig(BaseModel):
-    """Cấu hình dashboard web UI."""
+    """Cấu hình dashboard web UI (UI Web).
+    Host và Port hiện tại cũng dùng chung cho API Server (cả ACP và Dashboard).
+    """
 
+    enabled: bool = True
     host: str = "localhost"
     port: int = 8000
+
+
+class ACPConfig(BaseModel):
+    """Cấu hình cho Agent Client Protocol (kết nối IDE/Editor)."""
+    
+    enabled: bool = True
+
 
 
 class GmailConfig(BaseModel):
@@ -152,6 +162,7 @@ class Settings(BaseSettings):
     # Bots & Dashboard
     bots: BotsConfig = BotsConfig()
     dashboard: DashboardConfig = DashboardConfig()
+    acp: ACPConfig = ACPConfig()
     scheduler: SchedulerConfig = SchedulerConfig()
     auth: AuthConfig = AuthConfig()
     gmail: GmailConfig = GmailConfig()
