@@ -16,18 +16,18 @@ def get_providers_config() -> dict[str, dict]:
             "api_key": settings.zai_api_key,
             "base_url": "https://api.z.ai/api/paas/v4/",
         },
-        "openrouter": {
-            "default_model": "x-ai/grok-4.1-fast",
-            "models": ["x-ai/grok-4.1-fast", "openai/gpt-5-mini"],
-            "api_key": settings.openrouter_api_key,
-            "base_url": "https://openrouter.ai/api/v1/",
-        },
-        "megallm": {
-            "default_model": "qwen/qwen3-next-80b-a3b-instruct",
-            "models": ["qwen/qwen3-next-80b-a3b-instruct", "deepseek/deepseek-r1"],
-            "api_key": settings.megallm_api_key,
-            "base_url": "https://ai.megallm.io/v1",
-        },
+        # "openrouter": {
+        #     "default_model": "x-ai/grok-4.1-fast",
+        #     "models": ["x-ai/grok-4.1-fast", "openai/gpt-5-mini"],
+        #     "api_key": settings.openrouter_api_key,
+        #     "base_url": "https://openrouter.ai/api/v1/",
+        # },
+        # "megallm": {
+        #     "default_model": "qwen/qwen3-next-80b-a3b-instruct",
+        #     "models": ["qwen/qwen3-next-80b-a3b-instruct", "deepseek/deepseek-r1"],
+        #     "api_key": settings.megallm_api_key,
+        #     "base_url": "https://ai.megallm.io/v1",
+        # },
         "google": {
             "default_model": "gemini-2.5-flash",
             "models": ["gemini-2.5-flash", "gemini-2.5-pro"],
@@ -53,24 +53,24 @@ def get_providers_config() -> dict[str, dict]:
                 model=m, extra_headers=c.get("extra_headers", {}),
             ),
         },
-        "opencode": {
-            "default_model": "kimi-k2.5-free",
-            "models": ["kimi-k2.5-free", "qwen3-coder-free"],
-            "api_key": settings.opencode_api_key,
-            "base_url": "https://opencode.ai/zen/v1",
-        },
+        # "opencode": {
+        #     "default_model": "kimi-k2.5-free",
+        #     "models": ["kimi-k2.5-free", "qwen3-coder-free"],
+        #     "api_key": settings.opencode_api_key,
+        #     "base_url": "https://opencode.ai/zen/v1",
+        # },
         "nvidia": {
             "default_model": "",
-            "models": [],
+            "models": ["minimaxai/minimax-m2.5","qwen/qwen3.5-397b-a17b", "qwen/qwen3.5-122b-a10b", "z-ai/glm5", "moonshotai/kimi-k2-thinking", "deepseek-ai/deepseek-v3.2"],
             "api_key": settings.nvidia_api_key,
             "base_url": "https://integrate.api.nvidia.com/v1",
         },
-        "local": {
-            "default_model": "qwen3.5",
-            "models": ["qwen3.5", "qwen3.5-coder"],
-            "api_key": "",
-            "base_url": "http://localhost:8080/v1",
-        }
+        # "local": {
+        #     "default_model": "qwen3.5",
+        #     "models": ["qwen3.5", "qwen3.5-coder"],
+        #     "api_key": "",
+        #     "base_url": "http://localhost:8080/v1",
+        # }
     }
 
 

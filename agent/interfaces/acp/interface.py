@@ -24,6 +24,7 @@ from typing import Any, Callable, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
+from langchain_core.messages import AIMessageChunk
 from langchain_core.messages import AIMessage, ToolMessage
 from pydantic import BaseModel
 
@@ -116,6 +117,80 @@ def _extract_tool_result(last_msg: ToolMessage, tools: Sequence[str]) -> dict:
         "name": str(tool_name),
         "output": _safe_json_like(_parse_tool_output(getattr(last_msg, "content", ""))),
     }
+
+
+def _extract_message_chunk_text(event_data) -> str:
+    """Extract text delta from LangGraph messages-mode payload."""
+    if not isinstance(event_data, tuple) or not event_data:
+        return ""
+
+    chunk = event_data[0]
+    if not isinstance(chunk, AIMessageChunk):
+        return ""
+
+    return _extract_text_content(getattr(chunk, "content", ""))
+
+
+def _extract_chunk_parts(event_data) -> tuple[str, str]:
+    """Extract visible text and reasoning text from LangGraph messages chunks."""
+    if not isinstance(event_data, tuple) or not event_data:
+        return ("", "")
+
+    chunk = event_data[0]
+    if not isinstance(chunk, AIMessageChunk):
+        return ("", "")
+
+    text_parts: list[str] = []
+    thought_parts: list[str] = []
+    for block in chunk.content_blocks:
+        if not isinstance(block, dict):
+            continue
+        block_type = block.get("type")
+        if block_type == "text":
+            text_value = block.get("text")
+            if isinstance(text_value, str):
+                text_parts.append(text_value)
+        elif block_type == "reasoning":
+            reasoning_value = block.get("reasoning")
+            if isinstance(reasoning_value, str):
+                thought_parts.append(reasoning_value)
+            summary = block.get("summary")
+            if isinstance(summary, list):
+                for item in summary:
+                    if isinstance(item, dict):
+                        summary_text = item.get("text")
+                        if isinstance(summary_text, str):
+                            thought_parts.append(summary_text)
+
+    if text_parts or thought_parts:
+        return ("".join(text_parts), "".join(thought_parts))
+
+    return (_extract_text_content(getattr(chunk, "content", "")), "")
+
+
+def _extract_reasoning_content(content_blocks) -> str:
+    """Extract reasoning text from AIMessage/AIMessageChunk content blocks."""
+    if not isinstance(content_blocks, list):
+        return ""
+
+    parts: list[str] = []
+    for block in content_blocks:
+        if not isinstance(block, dict) or block.get("type") != "reasoning":
+            continue
+
+        reasoning_value = block.get("reasoning")
+        if isinstance(reasoning_value, str):
+            parts.append(reasoning_value)
+
+        summary = block.get("summary")
+        if isinstance(summary, list):
+            for item in summary:
+                if isinstance(item, dict):
+                    summary_text = item.get("text")
+                    if isinstance(summary_text, str):
+                        parts.append(summary_text)
+
+    return "".join(parts)
 
 
 # ── Request / Response schemas ────────────────────────────────────────────────
@@ -379,14 +454,70 @@ class ACPInterface(BaseInterface):
 
             async def generate():
                 sent_text_chunk = False
+                saw_token_chunk = False
                 last_final_text = ""
+                last_thought_text = ""
                 try:
-                    async for event in session_facade.stream_chat(
-                        message=req.text,
-                        thread_id=session_id,
-                        cwd=cwd,
-                    ):
-                        messages = event.get("messages") if isinstance(event, dict) else None
+                    stream_method = getattr(session_facade, "stream_chat_acp", None)
+                    if callable(stream_method):
+                        event_stream = stream_method(
+                            message=req.text,
+                            thread_id=session_id,
+                            cwd=cwd,
+                        )
+                    else:
+                        event_stream = session_facade.stream_chat(
+                            message=req.text,
+                            thread_id=session_id,
+                            cwd=cwd,
+                        )
+
+                    async for event in event_stream:
+                        if (
+                            isinstance(event, dict)
+                            and event.get("mode") == "messages"
+                        ):
+                            text, thought = _extract_chunk_parts(event.get("data"))
+                            if thought:
+                                last_thought_text += thought
+                                sent_text_chunk = True
+                                chunk_data = json.dumps(
+                                    {
+                                        "text": thought,
+                                        "event_type": "thought",
+                                        "tools": [],
+                                        "tool_calls": [],
+                                        "tool_result": None,
+                                    }
+                                )
+                                yield f"data: {chunk_data}\n\n"
+                            if not text:
+                                continue
+
+                            saw_token_chunk = True
+                            sent_text_chunk = True
+                            chunk_data = json.dumps(
+                                {
+                                    "text": text,
+                                    "event_type": "final",
+                                    "tools": [],
+                                    "tool_calls": [],
+                                    "tool_result": None,
+                                }
+                            )
+                            yield f"data: {chunk_data}\n\n"
+                            continue
+
+                        if (
+                            isinstance(event, dict)
+                            and event.get("mode") == "values"
+                        ):
+                            event = event.get("data")
+
+                        if not isinstance(event, dict):
+                            continue
+
+                        messages = event.get("messages")
                         if not messages:
                             continue
 
@@ -394,14 +525,31 @@ class ACPInterface(BaseInterface):
                         event_type, tools = session_facade.classify_stream_event(last_msg)
 
                         text = ""
+                        thought = ""
                         if isinstance(last_msg, AIMessage):
                             full_text = _extract_text_content(last_msg.content)
-                            if event_type == "final":
+                            full_thought = _extract_reasoning_content(last_msg.content_blocks)
+                            if event_type == "final" and not saw_token_chunk:
                                 text = _delta_text(last_final_text, full_text)
-                                last_final_text = full_text
+                            thought = _delta_text(last_thought_text, full_thought)
+                            last_final_text = full_text
+                            last_thought_text = full_thought
                         elif isinstance(last_msg, ToolMessage):
                             tool_name = tools[0] if tools else "tool"
                             text = f"\n[{event_type}] {tool_name}\n"
+
+                        if thought:
+                            sent_text_chunk = True
+                            chunk_data = json.dumps(
+                                {
+                                    "text": thought,
+                                    "event_type": "thought",
+                                    "tools": [],
+                                    "tool_calls": [],
+                                    "tool_result": None,
+                                }
+                            )
+                            yield f"data: {chunk_data}\n\n"
 
                         if not text and event_type == "tool_call":
                             tool_label = ", ".join(tools) if tools else "tool"

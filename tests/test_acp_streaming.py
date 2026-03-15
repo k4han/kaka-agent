@@ -7,7 +7,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 
 from agent.interfaces.acp.interface import ACPInterface
 
@@ -78,6 +78,72 @@ class _FakeFacadeFactoryFacade(_FakeFacadeFallback):
         return f"model={self.model_name}"
 
 
+class _FakeFacadeACPStream:
+    async def stream_chat_acp(self, message: str, thread_id: str, **metadata):
+        yield {
+            "mode": "values",
+            "data": {
+                "messages": [
+                    AIMessage(content="", tool_calls=[{"name": "web_search", "args": {}, "id": "1"}])
+                ]
+            },
+        }
+        yield {
+            "mode": "values",
+            "data": {
+                "messages": [
+                    ToolMessage(content="search result", tool_call_id="1", name="web_search")
+                ]
+            },
+        }
+        yield {
+            "mode": "messages",
+            "data": (
+                AIMessageChunk(
+                    content_blocks=[
+                        {"type": "reasoning", "reasoning": "Need to inspect files."},
+                        {"type": "text", "text": "Hello"},
+                    ]
+                ),
+                {"langgraph_node": "llm_call"},
+            ),
+        }
+        yield {
+            "mode": "messages",
+            "data": (
+                AIMessageChunk(
+                    content_blocks=[
+                        {"type": "reasoning", "reasoning": "Found the issue."},
+                        {"type": "text", "text": " world"},
+                    ]
+                ),
+                {"langgraph_node": "llm_call"},
+            ),
+        }
+        yield {
+            "mode": "values",
+            "data": {
+                "messages": [
+                    AIMessage(
+                        content_blocks=[
+                            {"type": "reasoning", "reasoning": "Need to inspect files.Found the issue."},
+                            {"type": "text", "text": "Hello world"},
+                        ]
+                    )
+                ]
+            },
+        }
+
+    async def chat(self, message: str, thread_id: str, **metadata):
+        return "Hello world"
+
+    @staticmethod
+    def classify_stream_event(last_msg):
+        from agent.core.facade import AgentFacade
+
+        return AgentFacade.classify_stream_event(last_msg)
+
+
 @pytest.mark.asyncio
 async def test_acp_prompt_streams_multiple_chunks_with_tool_events():
     app = FastAPI()
@@ -117,6 +183,44 @@ async def test_acp_prompt_streams_multiple_chunks_with_tool_events():
     assert any(item.get("event_type") == "tool_result" for item in decoded)
     assert any(item.get("text") == "Hello" for item in decoded)
     assert any(item.get("text") == " world" for item in decoded)
+
+
+@pytest.mark.asyncio
+async def test_acp_prompt_prefers_token_chunks_when_facade_supports_acp_stream():
+    app = FastAPI()
+    interface = ACPInterface(facade=_FakeFacadeACPStream(), app=app)
+    interface._register_routes()
+
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        create = await client.post(
+            "/acp/sessions", json={"cwd": ".", "proxy_session_id": "acp_test_tokens"}
+        )
+        assert create.status_code == 200
+
+        async with client.stream(
+            "POST", "/acp/sessions/acp_test_tokens/prompt", json={"text": "hi"}
+        ) as response:
+            assert response.status_code == 200
+            data_lines = [
+                line
+                async for line in response.aiter_lines()
+                if line.startswith("data: ")
+            ]
+
+    payloads = []
+    for line in data_lines:
+        raw = line[6:]
+        if raw == "[DONE]":
+            continue
+        payloads.append(json.loads(raw))
+
+    final_texts = [item.get("text") for item in payloads if item.get("event_type") == "final"]
+    thought_texts = [item.get("text") for item in payloads if item.get("event_type") == "thought"]
+    assert final_texts == ["Hello", " world"]
+    assert thought_texts == ["Need to inspect files.", "Found the issue."]
+    assert any(item.get("event_type") == "tool_call" for item in payloads)
+    assert any(item.get("event_type") == "tool_result" for item in payloads)
 
 
 @pytest.mark.asyncio
@@ -273,6 +377,7 @@ async def test_acp_proxy_parses_enriched_and_legacy_payloads():
     async def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/acp/sessions/test_session/prompt":
             body = (
+                'data: {"text":"thinking...","event_type":"thought","tools":[]}\n\n'
                 'data: {"text":"[tool_call] read_file","event_type":"tool_call","tools":["read_file"],"tool_calls":[{"id":"tc_read_1","name":"read_file","args":{"path":"D:\\\\CODE_C\\\\agent-build"}}]}\n\n'
                 'data: {"text":"[tool_result] read_file","event_type":"tool_result","tools":["read_file"],"tool_result":{"id":"tc_read_1","name":"read_file","output":"file content here"}}\n\n'
                 "data: plain legacy line\\n\\n\n\n"
@@ -302,10 +407,11 @@ async def test_acp_proxy_parses_enriched_and_legacy_payloads():
     result = await proxy.prompt([_Block("hello")], session_id="test_session")
 
     assert result.stopReason == "end_turn"
-    assert len(collector.updates) == 3
+    assert len(collector.updates) == 4
     assert all(sid == "test_session" for sid, _ in collector.updates)
 
     update_kinds = [getattr(update, "session_update", None) for _, update in collector.updates]
+    assert "agent_thought_chunk" in update_kinds
     assert "tool_call" in update_kinds
     assert "tool_call_update" in update_kinds
     assert "agent_message_chunk" in update_kinds

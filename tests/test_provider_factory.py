@@ -1,8 +1,18 @@
-from agent.providers.factory import get_default_model_catalog, get_default_model_options
+from agent.providers.factory import (
+    get_default_model_catalog,
+    get_default_model_options,
+)
 
 
 def test_default_model_options_prefix_provider_even_with_nested_model_ids():
-    options = get_default_model_options(include_unconfigured=True)
+    options = get_default_model_options(
+        include_unconfigured=True,
+        configured_models=[
+            "openrouter/x-ai/grok-4.1-fast",
+            "megallm/qwen/qwen3-next-80b-a3b-instruct",
+            "zai/glm-4.7-flash",
+        ],
+    )
 
     assert "openrouter/x-ai/grok-4.1-fast" in options
     assert "megallm/qwen/qwen3-next-80b-a3b-instruct" in options

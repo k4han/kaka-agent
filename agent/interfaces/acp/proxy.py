@@ -31,9 +31,10 @@ import json
 import os
 import sys
 import uuid
+
 import httpx
 
-from acp import run_agent, Client, update_agent_message_text
+from acp import run_agent, Client, update_agent_message_text, update_agent_thought_text
 from acp.helpers import start_tool_call, tool_terminal_ref, update_tool_call
 from acp.schema import (
     InitializeResponse,
@@ -414,6 +415,13 @@ class ACPProxy:
 
                         # Tool events are now sent as structured updates above.
                         chunk = ""
+
+                    if self.client and event_type == "thought":
+                        await self.client.session_update(
+                            session_id=session_id,
+                            update=update_agent_thought_text(chunk)
+                        )
+                        continue
 
                     if not chunk:
                         continue

@@ -136,6 +136,29 @@ class AgentFacade:
         ):
             yield event
 
+    async def stream_chat_acp(
+        self,
+        message: str,
+        thread_id: str,
+        cwd: Optional[str] = None,
+        **metadata,
+    ) -> AsyncGenerator[dict, None]:
+        """Stream response for ACP with both graph state and token chunks."""
+        resolved_cwd = cwd or self.working_dir
+        async for mode, event in self.agent.astream(
+            {
+                "messages": [HumanMessage(content=message)],
+                "working_dir": resolved_cwd,
+            },
+            config=self.get_runnable_config(
+                thread_id,
+                working_dir=resolved_cwd,
+                **metadata,
+            ),
+            stream_mode=["values", "messages"],
+        ):
+            yield {"mode": mode, "data": event}
+
     def chat_sync(
         self,
         message: str,
