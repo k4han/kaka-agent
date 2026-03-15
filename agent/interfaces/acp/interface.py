@@ -14,6 +14,7 @@ Architecture:
 """
 
 import asyncio
+import ast
 import json
 import logging
 import uuid
@@ -67,6 +68,28 @@ def _safe_json_like(value):
     return str(value)
 
 
+def _parse_tool_output(value):
+    """Best-effort parse tool output into structured JSON-like data."""
+    text = _extract_text_content(value)
+    if not text:
+        return ""
+
+    try:
+        return json.loads(text)
+    except Exception:
+        pass
+
+    # Legacy compatibility: some tools may serialize dicts via Python repr.
+    try:
+        parsed = ast.literal_eval(text)
+        if isinstance(parsed, (dict, list, str, int, float, bool)) or parsed is None:
+            return parsed
+    except Exception:
+        pass
+
+    return text
+
+
 def _extract_tool_calls(last_msg: AIMessage) -> list[dict]:
     """Extract tool-call metadata from AIMessage for ACP structured updates."""
     tool_calls = getattr(last_msg, "tool_calls", None) or []
@@ -90,7 +113,7 @@ def _extract_tool_result(last_msg: ToolMessage, tools: Sequence[str]) -> dict:
     return {
         "id": str(getattr(last_msg, "tool_call_id", "") or ""),
         "name": str(tool_name),
-        "output": _safe_json_like(_extract_text_content(getattr(last_msg, "content", ""))),
+        "output": _safe_json_like(_parse_tool_output(getattr(last_msg, "content", ""))),
     }
 
 
@@ -179,7 +202,7 @@ class ACPInterface(BaseInterface):
                 raise HTTPException(status_code=404, detail="Session not found")
 
             cwd = self._sessions[session_id]["cwd"]
-            print("[debug] cwd", cwd)
+
             async def generate():
                 sent_text_chunk = False
                 last_final_text = ""

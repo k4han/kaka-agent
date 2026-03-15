@@ -1,3 +1,4 @@
+import json
 from typing import Literal
 
 from langchain_core.messages import ToolMessage
@@ -65,8 +66,13 @@ def create_tool_node(tools_by_name: dict):
                         except Exception as e:
                             observation = f"Error executing tool '{tool_name}': {e}"
 
-                    # Ensure content is string
-                    if not isinstance(observation, str):
+                    # Ensure content is a stable string payload for ToolMessage.
+                    if isinstance(observation, (dict, list)):
+                        try:
+                            observation = json.dumps(observation, ensure_ascii=False)
+                        except Exception:
+                            observation = str(observation)
+                    elif not isinstance(observation, str):
                         try:
                             observation = str(observation)
                         except Exception:

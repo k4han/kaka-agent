@@ -26,13 +26,15 @@ Install: uv add httpx
 """
 
 import asyncio
+import ast
+import json
 import os
 import sys
 import uuid
 import httpx
 
 from acp import run_agent, Client, update_agent_message_text
-from acp.helpers import start_tool_call, update_tool_call
+from acp.helpers import start_tool_call, tool_terminal_ref, update_tool_call
 from acp.schema import (
     InitializeResponse,
     NewSessionResponse,
@@ -66,12 +68,65 @@ def _map_tool_kind(tool_name: str) -> str:
         return "switch_mode"
     return "other"
 
+
+def _build_tool_title(tool_name: str, tool_args) -> str:
+    """Build human-readable tool title for ACP UI."""
+    default_title = str(tool_name or "tool")
+    if _map_tool_kind(default_title) != "execute":
+        return default_title
+    if not isinstance(tool_args, dict):
+        return default_title
+
+    command_text = str(tool_args.get("command") or "").strip()
+    if not command_text:
+        return default_title
+
+    compact = " ".join(command_text.split())
+    if len(compact) > 120:
+        compact = f"{compact[:117]}..."
+    return f"{default_title}: {compact}"
+
 class ACPProxy:
     def __init__(self):
         self.http_client = httpx.AsyncClient(base_url=PLATFORM_URL, timeout=120.0)
         self.client: Client | None = None
+        self._client_supports_terminal: bool = False
+        self._enable_client_terminal_execute: bool = (
+            os.environ.get("ACP_ENABLE_CLIENT_TERMINAL_EXECUTE", "0").strip().lower()
+            in {"1", "true", "yes", "on"}
+        )
         # session_id -> tool_name -> queue(tool_call_id)
         self._pending_tool_calls: dict[str, dict[str, list[str]]] = {}
+        # session_id -> tool_call_id -> terminal_id
+        self._tool_terminals: dict[str, dict[str, str]] = {}
+
+    @staticmethod
+    def _normalize_raw_output(value):
+        """Normalize raw_output into JSON-like object when possible."""
+        if value is None:
+            return None
+        if isinstance(value, (dict, list, int, float, bool)):
+            return value
+        if not isinstance(value, str):
+            return value
+
+        text = value.strip()
+        if not text:
+            return ""
+
+        try:
+            return json.loads(text)
+        except Exception:
+            pass
+
+        try:
+            parsed = ast.literal_eval(text)
+            if isinstance(parsed, (dict, list, str, int, float, bool)) or parsed is None:
+                return parsed
+        except Exception:
+            pass
+
+        return value
 
     def _remember_tool_call(self, session_id: str, tool_name: str, tool_call_id: str) -> None:
         session_tools = self._pending_tool_calls.setdefault(session_id, {})
@@ -115,10 +170,41 @@ class ACPProxy:
 
         return self._pop_tool_call(session_id, tool_name)
 
+    def _remember_terminal(self, session_id: str, tool_call_id: str, terminal_id: str) -> None:
+        self._tool_terminals.setdefault(session_id, {})[tool_call_id] = terminal_id
+
+    def _pop_terminal(self, session_id: str, tool_call_id: str) -> str | None:
+        terminals = self._tool_terminals.get(session_id)
+        if not terminals:
+            return None
+        terminal_id = terminals.pop(tool_call_id, None)
+        if not terminals:
+            self._tool_terminals.pop(session_id, None)
+        return terminal_id
+
+    @staticmethod
+    def _build_terminal_exec(tool_name: str, tool_args) -> tuple[str, list[str]] | None:
+        """Build ACP terminal command for execute-style tools."""
+        if not isinstance(tool_args, dict):
+            return None
+        if _map_tool_kind(tool_name) != "execute":
+            return None
+
+        command_text = str(tool_args.get("command") or "").strip()
+        if not command_text:
+            return None
+
+        if sys.platform == "win32":
+            return ("pwsh", ["-NoLogo", "-NoProfile", "-Command", command_text])
+        return ("bash", ["-lc", command_text])
+
     def on_connect(self, conn: Client) -> None:
         self.client = conn
 
-    async def initialize(self, protocol_version: int, **kwargs) -> InitializeResponse:
+    async def initialize(self, protocol_version: int, client_capabilities=None, **kwargs) -> InitializeResponse:
+        self._client_supports_terminal = bool(
+            getattr(client_capabilities, "terminal", False) if client_capabilities is not None else False
+        )
         return InitializeResponse(
             protocolVersion=protocol_version,
             agentCapabilities=AgentCapabilities(
@@ -145,6 +231,7 @@ class ACPProxy:
     async def prompt(self, prompt: list, session_id: str, **kwargs) -> PromptResponse:
         # Each prompt has its own tool-call lifecycle.
         self._pending_tool_calls.pop(session_id, None)
+        self._tool_terminals.pop(session_id, None)
         user_text = "".join(
             b.text for b in prompt if getattr(b, "type", None) == "text"
         )
@@ -162,7 +249,6 @@ class ACPProxy:
                     if chunk_raw == "[DONE]":
                         break
                     
-                    import json
                     try:
                         chunk_dict = json.loads(chunk_raw)
                         chunk = chunk_dict.get("text", "")
@@ -183,14 +269,40 @@ class ACPProxy:
                             tool_name = str(call.get("name") or "tool")
                             tool_call_id = str(call.get("id") or f"{session_id}_{uuid.uuid4().hex[:8]}")
                             tool_args = call.get("args")
+                            tool_title = _build_tool_title(tool_name, tool_args)
                             self._remember_tool_call(session_id, tool_name, tool_call_id)
+
+                            terminal_content = None
+                            can_embed_terminal = (
+                                self._enable_client_terminal_execute
+                                and self._client_supports_terminal
+                                and _map_tool_kind(tool_name) == "execute"
+                            )
+                            if can_embed_terminal and hasattr(self.client, "create_terminal"):
+                                try:
+                                    terminal_spec = self._build_terminal_exec(tool_name, tool_args)
+                                    if terminal_spec is not None:
+                                        terminal_command, terminal_args = terminal_spec
+                                        terminal_resp = await self.client.create_terminal(
+                                            session_id=session_id,
+                                            command=terminal_command,
+                                            args=terminal_args,
+                                        )
+                                        terminal_id = str(getattr(terminal_resp, "terminal_id", "") or "")
+                                        if terminal_id:
+                                            self._remember_terminal(session_id, tool_call_id, terminal_id)
+                                            terminal_content = [tool_terminal_ref(terminal_id)]
+                                except Exception:
+                                    terminal_content = None
+
                             await self.client.session_update(
                                 session_id=session_id,
                                 update=start_tool_call(
                                     tool_call_id=tool_call_id,
-                                    title=tool_name,
+                                    title=tool_title,
                                     kind=_map_tool_kind(tool_name),
                                     status="in_progress",
+                                    content=terminal_content,
                                     raw_input=tool_args,
                                 ),
                             )
@@ -205,7 +317,7 @@ class ACPProxy:
 
                         for result_item in detailed_results:
                             tool_name = str(result_item.get("name") or "tool")
-                            result_output = result_item.get("output")
+                            result_output = self._normalize_raw_output(result_item.get("output"))
                             result_tool_call_id = str(result_item.get("id") or "")
 
                             existing_tool_call_id = self._take_tool_call(
@@ -232,6 +344,8 @@ class ACPProxy:
                                         status="in_progress",
                                     ),
                                 )
+
+                            terminal_id = self._pop_terminal(session_id, existing_tool_call_id)
                             await self.client.session_update(
                                 session_id=session_id,
                                 update=update_tool_call(
@@ -240,6 +354,15 @@ class ACPProxy:
                                     raw_output=result_output,
                                 ),
                             )
+
+                            if terminal_id and hasattr(self.client, "release_terminal"):
+                                try:
+                                    await self.client.release_terminal(
+                                        session_id=session_id,
+                                        terminal_id=terminal_id,
+                                    )
+                                except Exception:
+                                    pass
 
                         # Tool events are now sent as structured updates above.
                         chunk = ""
@@ -254,9 +377,11 @@ class ACPProxy:
                             update=update_agent_message_text(chunk)
                         )
             self._pending_tool_calls.pop(session_id, None)
+            self._tool_terminals.pop(session_id, None)
             return PromptResponse(stopReason="end_turn")
         except Exception as e:
             self._pending_tool_calls.pop(session_id, None)
+            self._tool_terminals.pop(session_id, None)
             raise RuntimeError(str(e))
 
 async def main():
