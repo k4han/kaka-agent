@@ -1,5 +1,6 @@
 """Shared runtime access for agent facade instances."""
 
+from pathlib import Path
 from typing import Dict
 
 from agent.core.facade import AgentFacade
@@ -26,11 +27,18 @@ class AgentRuntimeProvider:
         if not default_provider and isinstance(default_model, str) and "/" in default_model:
             default_provider = default_model.split("/", 1)[0]
 
-        working_dir = (
+        raw_working_dir = (
             self._config_store.get("agent.working_dir")
             or self._config_store.get("working_dir")
-            or "."
+            or str(Path.home() / "kaka-agent")
         )
+        # Resolve working_dir with proper path handling for both Unix-style (~) and Windows paths
+        working_dir = Path(raw_working_dir)
+        # Expand user home directory (~) first
+        if str(raw_working_dir).startswith("~"):
+            working_dir = working_dir.expanduser()
+        # Then resolve to absolute path
+        working_dir = working_dir.resolve()
         return default_provider, default_model, str(working_dir)
 
     def get_facade(self, agent_type: AgentType = AgentType.CODING) -> AgentFacade:

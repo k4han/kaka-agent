@@ -102,7 +102,20 @@ async def run_agent():
     scheduler = ServiceRegistry.get(SchedulerService)
 
     # 1.1 Set working directory
-    working_dir = Path(config_store.get("agent.working_dir") or config_store.get("working_dir")).expanduser().resolve()
+    # Resolve working_dir from config, with proper path handling for both Unix-style (~) and Windows paths
+    raw_working_dir = config_store.get("agent.working_dir") or config_store.get("working_dir")
+    if raw_working_dir:
+        # Handle both Unix-style ~ and Windows-style paths
+        working_dir = Path(raw_working_dir)
+        # Expand user home directory (~) first
+        if str(raw_working_dir).startswith("~"):
+            working_dir = working_dir.expanduser()
+        # Then resolve to absolute path
+        working_dir = working_dir.resolve()
+    else:
+        # Fallback to default
+        working_dir = Path.home() / "kaka-agent"
+    
     if working_dir.is_dir():
         os.chdir(working_dir)
         logger.info(f"📂 Working directory: {working_dir}")
