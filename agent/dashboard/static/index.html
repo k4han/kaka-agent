@@ -164,7 +164,7 @@
         </nav>
 
         <!-- Main Content -->
-        <main class="main-content">
+        <main class="main-content" :class="{ 'chat-mode': page === 'chat' }">
             <!-- Top bar -->
             <div class="topbar">
                 <h2 class="page-title" x-text="pageTitles[page]"></h2>
@@ -258,23 +258,19 @@
             </div>
 
             <!-- ==================== Chat Page ==================== -->
-            <div x-show="page === 'chat'" x-transition>
+            <div x-show="page === 'chat'" x-transition class="chat-page">
                 <div class="chat-layout">
                     <div class="section-card chat-panel">
                         <div class="chat-toolbar">
-                            <div>
+                            <div class="chat-toolbar-meta">
                                 <h3>Admin Chat</h3>
-                                <p class="chat-subtitle">Chat nội bộ với agent, kèm tool events để debug.</p>
+                                <span class="chat-session-inline mono" x-show="chatSessionId" x-text="'Session: ' + chatSessionId"></span>
                             </div>
                             <div class="actions-bar">
                                 <button class="btn btn-secondary" @click="loadChatHistory()" :disabled="chatLoading || !chatSessionId">↻ Reload</button>
                                 <button class="btn btn-secondary" @click="stopChatStream()" :disabled="!chatLoading">■ Stop</button>
                                 <button class="btn btn-danger" @click="clearChatHistory()" :disabled="chatLoading || !chatSessionId">🗑 Clear</button>
                             </div>
-                        </div>
-
-                        <div class="chat-session-meta" x-show="chatSessionId">
-                            <span class="mono" x-text="'Session: ' + chatSessionId"></span>
                         </div>
 
                         <div class="login-error" x-show="chatError" x-text="chatError"></div>
@@ -307,9 +303,6 @@
                                     </template>
                                     <template x-if="msg.type !== 'tool_group'">
                                         <div>
-                                            <div class="chat-message-header">
-                                                <span class="chat-role" x-text="msg.type"></span>
-                                            </div>
                                             <div class="chat-message-body" x-text="msg.text"></div>
                                         </div>
                                     </template>
@@ -321,9 +314,9 @@
                         </div>
 
                         <form class="chat-form" @submit.prevent="sendChatMessage()">
-                            <textarea x-model="chatInput" rows="4" placeholder="Nhập prompt cho agent..." :disabled="chatLoading"></textarea>
-                            <div class="chat-form-actions">
-                                <span class="chat-status" x-text="chatLoading ? 'Đang streaming phản hồi...' : 'Sẵn sàng'"></span>
+                            <textarea x-ref="chatInput" x-model="chatInput" @input="resizeChatInput($el)" @keydown="handleChatInputKeydown($event)" rows="3" placeholder="Nhập prompt cho agent..." :disabled="chatLoading"></textarea>
+                            <div class="chat-form-actions chat-form-inline-actions">
+                                <span class="chat-status" x-show="chatLoading" x-text="'Đang stream...'"></span>
                                 <button type="submit" class="btn btn-primary" :disabled="chatLoading || !chatInput.trim()">Send</button>
                             </div>
                         </form>

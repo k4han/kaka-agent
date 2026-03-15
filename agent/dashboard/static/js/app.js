@@ -711,6 +711,33 @@ function dashboard() {
             this.chatLoading = false;
         },
 
+        handleChatInputKeydown(event) {
+            if (event.key !== 'Enter') return;
+            if (event.shiftKey || event.isComposing) return;
+
+            const text = (this.chatInput || '').trim();
+            if (!text || this.chatLoading) {
+                event.preventDefault();
+                return;
+            }
+
+            event.preventDefault();
+            this.sendChatMessage();
+        },
+
+        resizeChatInput(element) {
+            if (!element) return;
+            element.style.height = 'auto';
+            element.style.height = `${Math.min(element.scrollHeight, 180)}px`;
+        },
+
+        resetChatInputHeight() {
+            this.$nextTick(() => {
+                if (!this.$refs.chatInput) return;
+                this.$refs.chatInput.style.height = '';
+            });
+        },
+
         async clearChatHistory() {
             if (!this.chatSessionId) return;
             if (!confirm('X\u00f3a to\u00e0n b\u1ed9 l\u1ecbch s\u1eed chat hi\u1ec7n t\u1ea1i?')) return;
@@ -741,6 +768,7 @@ function dashboard() {
             this.chatLoading = true;
             this._pushChatMessage({ type: 'user', text });
             this.chatInput = '';
+            this.resetChatInputHeight();
 
             let assistantMessage = null;
             const controller = new AbortController();
