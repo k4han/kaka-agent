@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
@@ -61,6 +62,8 @@ class BotManager:
         self._event_bus = event_bus
         self._interface_registry = interface_registry
         self._pairing_service = pairing_service
+        self._listener_task: Optional[asyncio.Task] = None
+        self._pending_listener = None
 
         # Subscribe to EventBus immediately if available
         if self._event_bus:
@@ -106,6 +109,17 @@ class BotManager:
         except RuntimeError:
             # No running event loop (e.g. during unit tests) — listeners will be set up on first start
             self._pending_listener = event_loop
+
+    async def shutdown(self) -> None:
+        """Stop all bots and cleanup background event listeners."""
+        await self.stop_all()
+
+        task = self._listener_task
+        if task and not task.done():
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await asyncio.wait_for(asyncio.shield(task), timeout=2.0)
+        self._listener_task = None
 
     # Known bot factories mapping
     _KNOWN_FACTORIES = {

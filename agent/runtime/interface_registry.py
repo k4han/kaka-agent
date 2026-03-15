@@ -59,27 +59,39 @@ class InterfaceRegistry:
             return
 
         interface = self._interfaces[name]
-        if not interface.is_running:
+        task = self._tasks.get(name)
+        if not interface.is_running and (task is None or task.done()):
+            if task is not None:
+                self._tasks.pop(name, None)
             return
 
         logger.info("Stopping interface %s...", name)
         try:
             await interface.stop()
-
-            # Wait for task to finish if exists
-            if name in self._tasks:
-                task = self._tasks[name]
-                if not task.done():
-                    # Call cancel() if task doesn't exit on its own
-                    task.cancel()
-                    try:
-                        await task
-                    except asyncio.CancelledError:
-                        pass
-                del self._tasks[name]
-
         except Exception as e:
             logger.error("Error stopping %s: %s", name, e)
+        finally:
+            # Always clean task state even if interface.stop() failed.
+            task = self._tasks.get(name)
+            if task is not None:
+                if not task.done():
+                    # Give interface task a moment to finish graceful shutdown
+                    # before forcing cancellation (important for uvicorn lifespan).
+                    try:
+                        await asyncio.wait_for(asyncio.shield(task), timeout=2.0)
+                    except asyncio.TimeoutError:
+                        task.cancel()
+                        try:
+                            await task
+                        except asyncio.CancelledError:
+                            pass
+                        except Exception as e:
+                            logger.warning("Unexpected error while cancelling task for %s: %s", name, e)
+                    except asyncio.CancelledError:
+                        pass
+                    except Exception as e:
+                        logger.warning("Unexpected error while waiting task shutdown for %s: %s", name, e)
+                self._tasks.pop(name, None)
 
     def get(self, name: str) -> Optional[BaseInterface]:
         """Get an interface by name."""
@@ -89,9 +101,13 @@ class InterfaceRegistry:
         """Stop all modules on application shutdown."""
         logger.info("Teardown: Closing all interfaces...")
         # Create list of stop tasks
-        stop_tasks = [self.stop(name) for name in self._interfaces.keys()]
+        interface_names = list(self._interfaces.keys())
+        stop_tasks = [self.stop(name) for name in interface_names]
         if stop_tasks:
-            await asyncio.gather(*stop_tasks, return_exceptions=True)
+            results = await asyncio.gather(*stop_tasks, return_exceptions=True)
+            for name, result in zip(interface_names, results):
+                if isinstance(result, Exception):
+                    logger.error("Teardown failed for interface %s: %s", name, result)
         self._interfaces.clear()
         self._tasks.clear()
         logger.info("Teardown complete.")

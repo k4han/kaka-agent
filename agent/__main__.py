@@ -1,10 +1,13 @@
 """Entry point: python -m agent"""
 
 import asyncio
+import concurrent.futures.thread
 import logging
 import os
 import signal
 import sys
+import threading
+from contextlib import suppress
 from pathlib import Path
 
 # Windows: SelectorEventLoop is required for psycopg async and asyncio signal compat
@@ -40,6 +43,13 @@ async def shutdown(interface_registry, bot_manager, scheduler):
     checkpointers_to_close = []
     if bot_manager:
         checkpointers_to_close = bot_manager.get_all_checkpoints()
+
+    # 2.5 Stop bot manager background listeners/tasks
+    if bot_manager:
+        try:
+            await bot_manager.shutdown()
+        except Exception:
+            pass
 
     # 3. Stop scheduler
     if scheduler:
@@ -163,31 +173,118 @@ async def run_agent():
         except ValueError as e:
             logger.warning(f"⚠️ Discord bot: {e}")
 
-    # 3. Handle Signals & Run Forever
+    # 3. Handle signals and block until stop requested
     loop = asyncio.get_running_loop()
+    stop_event = asyncio.Event()
+    shutdown_started = False
+
+    async def _request_shutdown(reason: str) -> None:
+        nonlocal shutdown_started
+        if shutdown_started:
+            return
+        shutdown_started = True
+        logger.info(reason)
+        await shutdown(interface_registry, bot_manager, scheduler)
+        stop_event.set()
 
     if sys.platform != "win32":
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.add_signal_handler(
                 sig,
                 lambda s=sig: asyncio.create_task(
-                    shutdown(interface_registry, bot_manager, scheduler)
+                    _request_shutdown(f"Received signal {s.name}, starting graceful shutdown...")
                 )
             )
 
     try:
-        # Run forever until cancelled
-        while True:
-            await asyncio.sleep(3600)
+        await stop_event.wait()
     except (asyncio.CancelledError, KeyboardInterrupt):
-        # KeyboardInterrupt: Ctrl+C on Windows (no signal handler)
-        logger.info("Received stop signal, starting graceful shutdown...")
-        await shutdown(interface_registry, bot_manager, scheduler)
+        # KeyboardInterrupt: Ctrl+C on Windows (no loop signal handler)
+        await _request_shutdown("Received stop signal, starting graceful shutdown...")
+    finally:
+        # Best-effort: cancel remaining tasks so process can exit cleanly.
+        current = asyncio.current_task()
+        pending = [
+            t for t in asyncio.all_tasks()
+            if t is not current and not t.done()
+        ]
+        if pending:
+            logger.info("Cancelling %d pending task(s) before exit...", len(pending))
+            for task in pending:
+                task.cancel()
+            with suppress(Exception):
+                await asyncio.wait_for(
+                    asyncio.gather(*pending, return_exceptions=True),
+                    timeout=2.0,
+                )
 
-def main():
+
+def _run_agent_managed() -> None:
+    """Run agent with bounded loop teardown to avoid hanging forever on exit."""
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+
+    try:
+        try:
+            loop.run_until_complete(run_agent())
+        except asyncio.CancelledError:
+            # A cancelled main task during shutdown is expected in some edge cases.
+            logger.info("Main task cancelled during shutdown; continuing teardown.")
+    finally:
+        pending = [t for t in asyncio.all_tasks(loop) if not t.done()]
+        if pending:
+            logger.warning("Loop teardown: force-cancelling %d task(s)", len(pending))
+            for task in pending:
+                task.cancel()
+            with suppress(asyncio.CancelledError, Exception):
+                loop.run_until_complete(asyncio.wait(pending, timeout=2.0))
+        with suppress(asyncio.CancelledError, Exception):
+            loop.run_until_complete(loop.shutdown_asyncgens())
+        with suppress(asyncio.CancelledError, Exception):
+            loop.run_until_complete(loop.shutdown_default_executor())
+        loop.close()
+
+def main() -> int:
     """Synchronous entry point for the CLI."""
-    # KeyboardInterrupt is safely addressed natively in run_agent loop.
-    asyncio.run(run_agent())
+    exit_code = 0
+    try:
+        # KeyboardInterrupt is handled in run_agent; this is a hard fallback.
+        _run_agent_managed()
+    except asyncio.CancelledError:
+        # Do not treat graceful cancellation during shutdown as a crash.
+        exit_code = 0
+    except KeyboardInterrupt:
+        # Ctrl+C is an expected shutdown path for local CLI runs.
+        exit_code = 0
+    except Exception:
+        logger.exception("Unhandled error in main")
+        exit_code = 1
+    finally:
+        # Ask global ThreadPoolExecutor workers to exit (commonly named asyncio_*).
+        with suppress(Exception):
+            concurrent.futures.thread._python_exit()
+
+        # Give non-daemon threads a brief chance to finish naturally.
+        for t in threading.enumerate():
+            if t is threading.main_thread() or not t.is_alive() or t.daemon:
+                continue
+            with suppress(Exception):
+                t.join(timeout=0.3)
+
+        alive_non_daemon = [
+            t for t in threading.enumerate()
+            if t is not threading.main_thread() and t.is_alive() and not t.daemon
+        ]
+        if alive_non_daemon:
+            names = ", ".join(t.name for t in alive_non_daemon)
+            logger.warning(
+                "Force-exiting process due to lingering non-daemon thread(s): %s",
+                names,
+            )
+            os._exit(exit_code)
+
+    logger.info("Process exiting with code %d", exit_code)
+    return exit_code
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

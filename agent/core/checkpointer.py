@@ -334,6 +334,25 @@ class HybridPostgresSaver(BaseCheckpointSaver):
         ):
             yield item
 
+    def close(self) -> None:
+        """Close sync psycopg connection."""
+        try:
+            self._sync_conn.close()
+        except Exception:
+            pass
+
+    async def aclose(self) -> None:
+        """Close async pool first, then sync connection."""
+        if self._async_pool is not None:
+            try:
+                await self._async_pool.close()
+            except Exception:
+                pass
+            self._async_pool = None
+        self._async = None
+        self._async_loop = None
+        self.close()
+
 
 
 def _create_memory_checkpointer() -> BaseCheckpointSaver:
