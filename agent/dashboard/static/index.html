@@ -98,6 +98,10 @@
                     <span class="nav-icon">📊</span>
                     <span class="nav-label" x-show="!sidebarCollapsed">Overview</span>
                 </button>
+                <button class="nav-item" :class="{ active: page === 'chat' }" @click="openChatPage()">
+                    <span class="nav-icon">💬</span>
+                    <span class="nav-label" x-show="!sidebarCollapsed">Chat</span>
+                </button>
                 <button class="nav-item" :class="{ active: page === 'bots' }" @click="page = 'bots'">
                     <span class="nav-icon">🔌</span>
                     <span class="nav-label" x-show="!sidebarCollapsed">Bots</span>
@@ -145,6 +149,8 @@
         <nav class="mobile-nav" x-show="mobileMenuOpen" x-transition>
             <button class="nav-item" :class="{ active: page === 'overview' }"
                 @click="page = 'overview'; mobileMenuOpen = false">📊 Overview</button>
+            <button class="nav-item" :class="{ active: page === 'chat' }"
+                @click="openChatPage(); mobileMenuOpen = false">💬 Chat</button>
             <button class="nav-item" :class="{ active: page === 'bots' }"
                 @click="page = 'bots'; mobileMenuOpen = false">🔌 Bots</button>
             <button class="nav-item" :class="{ active: page === 'schedules' }"
@@ -247,6 +253,80 @@
                             </tbody>
                         </table>
                         <div x-show="schedules.length === 0" class="empty-state">No scheduled tasks</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== Chat Page ==================== -->
+            <div x-show="page === 'chat'" x-transition>
+                <div class="chat-layout">
+                    <div class="section-card chat-panel">
+                        <div class="chat-toolbar">
+                            <div>
+                                <h3>Admin Chat</h3>
+                                <p class="chat-subtitle">Chat nội bộ với agent, kèm tool events để debug.</p>
+                            </div>
+                            <div class="actions-bar">
+                                <button class="btn btn-secondary" @click="loadChatHistory()" :disabled="chatLoading || !chatSessionId">↻ Reload</button>
+                                <button class="btn btn-secondary" @click="stopChatStream()" :disabled="!chatLoading">■ Stop</button>
+                                <button class="btn btn-danger" @click="clearChatHistory()" :disabled="chatLoading || !chatSessionId">🗑 Clear</button>
+                            </div>
+                        </div>
+
+                        <div class="chat-session-meta" x-show="chatSessionId">
+                            <span class="mono" x-text="'Session: ' + chatSessionId"></span>
+                        </div>
+
+                        <div class="login-error" x-show="chatError" x-text="chatError"></div>
+
+                        <div class="chat-messages" id="chatMessages">
+                            <template x-for="msg in chatMessages" :key="msg.id">
+                                <div :class="chatMessageClass(msg.type)">
+                                    <template x-if="msg.type === 'tool_group'">
+                                        <div>
+                                            <button type="button" class="tool-group-toggle" @click="toggleToolGroup(msg.id)">
+                                                <span class="chat-role">tool usage</span>
+                                                <span class="tool-group-summary" x-text="msg.text"></span>
+                                                <span class="tool-group-chevron" x-text="msg.expanded ? '▾' : '▸'"></span>
+                                            </button>
+                                            <div class="tool-group-items" x-show="msg.expanded" x-transition>
+                                                <template x-for="item in msg.items" :key="item.id">
+                                                    <div class="tool-group-item">
+                                                        <div class="tool-group-item-label" x-text="item.type"></div>
+                                                        <div class="chat-message-body" x-text="item.text"></div>
+                                                        <template x-if="item.tool_calls && item.tool_calls.length > 0">
+                                                            <pre class="chat-tool-data" x-text="JSON.stringify(item.tool_calls, null, 2)"></pre>
+                                                        </template>
+                                                        <template x-if="item.tool_result">
+                                                            <pre class="chat-tool-data" x-text="formatToolResult(item.tool_result.output)"></pre>
+                                                        </template>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </template>
+                                    <template x-if="msg.type !== 'tool_group'">
+                                        <div>
+                                            <div class="chat-message-header">
+                                                <span class="chat-role" x-text="msg.type"></span>
+                                            </div>
+                                            <div class="chat-message-body" x-text="msg.text"></div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </template>
+                            <div x-show="chatMessages.length === 0" class="empty-state">
+                                Chưa có lịch sử chat. Gửi prompt đầu tiên để bắt đầu.
+                            </div>
+                        </div>
+
+                        <form class="chat-form" @submit.prevent="sendChatMessage()">
+                            <textarea x-model="chatInput" rows="4" placeholder="Nhập prompt cho agent..." :disabled="chatLoading"></textarea>
+                            <div class="chat-form-actions">
+                                <span class="chat-status" x-text="chatLoading ? 'Đang streaming phản hồi...' : 'Sẵn sàng'"></span>
+                                <button type="submit" class="btn btn-primary" :disabled="chatLoading || !chatInput.trim()">Send</button>
+                            </div>
+                        </form>
                     </div>
                 </div>
             </div>

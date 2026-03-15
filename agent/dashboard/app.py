@@ -2,17 +2,14 @@
 
 import asyncio
 import sys
-from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
 from fastapi import Depends, FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from agent.config import settings
-from agent.services.bot_manager import BotManager
 from agent.services.config_store import ConfigStore
 from agent.services.registry import ServiceRegistry
 
@@ -27,6 +24,7 @@ def setup_dashboard_routes(
     provider: Optional[str] = None,
     model: Optional[str] = None,
     working_dir: Optional[str] = None,
+    chat_facade=None,
 ) -> None:
     """Setup dashboard routes and static files on an existing FastAPI app.
 
@@ -35,6 +33,7 @@ def setup_dashboard_routes(
         provider: Default LLM provider
         model: Default model name
         working_dir: Working directory
+        chat_facade: Shared AgentFacade instance for dashboard chat
     """
     # Resolve working directory
     if working_dir is None:
@@ -75,14 +74,16 @@ def setup_dashboard_routes(
 
     # ===================== Include Routers =====================
 
-    from .routes import auth, bots, config, events, pairing, schedules
+    from .routes import auth, bots, chat, config, events, pairing, schedules
 
     # Configure bot routes with app context
     bots.configure(provider=provider, model=model, working_dir=working_dir)
+    chat.configure(chat_facade)
 
     app.include_router(auth.router, prefix="/api/auth")
     app.include_router(config.router, prefix="/api/config", dependencies=[Depends(require_auth)])
     app.include_router(bots.router, prefix="/api/bots", dependencies=[Depends(require_auth)])
+    app.include_router(chat.router, prefix="/api/chat", dependencies=[Depends(require_auth)])
     app.include_router(schedules.router, prefix="/api/schedules", dependencies=[Depends(require_auth)])
     app.include_router(pairing.router, prefix="/api/pairing", dependencies=[Depends(require_auth)])
     app.include_router(events.router, prefix="/api/events", dependencies=[Depends(require_auth)])
@@ -109,6 +110,7 @@ def run_dashboard(
     except ImportError:
         raise ImportError("uvicorn is required. Install with: pip install uvicorn")
 
+    from agent.dashboard.interface import DashboardInterface
     from agent.interfaces.api.interface import ApiInterface
 
     # Khởi tạo ApiInterface thay cho FastAPI trực tiếp

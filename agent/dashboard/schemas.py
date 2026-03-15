@@ -51,3 +51,8 @@ class ScheduleCreateRequest(BaseModel):
     schedule_type: str  # "cron", "interval", "once"
     schedule_params: dict  # {"hour": 8, "minute": 0} / {"minutes": 30} / {"delay_minutes": 5}
     description: str = ""
+
+
+class ChatMessageRequest(BaseModel):
+    """Dashboard chat message request."""
+    text: str

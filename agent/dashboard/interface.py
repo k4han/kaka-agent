@@ -5,6 +5,7 @@ import logging
 from typing import Optional
 
 from agent.config import settings
+from agent.core.facade import AgentFacade
 from agent.interfaces.base import BaseInterface
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,11 @@ class DashboardInterface(BaseInterface):
         self.provider = provider
         self.model = model
         self.working_dir = working_dir or "."
+        self.chat_facade = AgentFacade(
+            provider=self.provider,
+            model=self.model,
+            working_dir=self.working_dir,
+        )
 
         # Mount dashboard routes and static files onto the shared app
         from agent.dashboard.app import setup_dashboard_routes
@@ -42,6 +48,7 @@ class DashboardInterface(BaseInterface):
             provider=self.provider,
             model=self.model,
             working_dir=self.working_dir,
+            chat_facade=self.chat_facade,
         )
 
         self._running = False
