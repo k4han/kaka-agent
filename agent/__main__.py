@@ -105,6 +105,20 @@ async def run_agent():
     dashboard_enabled = config_store.get("dashboard.enabled")
     acp_enabled = config_store.get("acp.enabled", True)  # ACP enabled by default
 
+    # Resolve default LLM config from ConfigStore first, then legacy keys.
+    default_model = (
+        config_store.get("agent.default_model")
+        or config_store.get("default_model")
+    )
+    default_provider = (
+        config_store.get("agent.default_provider")
+        or config_store.get("default_provider")
+    )
+
+    # Backward compatibility: derive provider from "provider/model" when not explicitly set.
+    if not default_provider and isinstance(default_model, str) and "/" in default_model:
+        default_provider = default_model.split("/", 1)[0]
+
     if dashboard_enabled or acp_enabled:
         # 2.1 Start Shared API Server
         api_interface = ApiInterface(config_store=config_store)
@@ -114,14 +128,17 @@ async def run_agent():
         if dashboard_enabled:
             dashboard = DashboardInterface(
                 app=api_interface.app,
-                provider=config_store.get("agent.default_provider") or config_store.get("default_provider"),
+                provider=default_provider,
+                model=default_model,
+                working_dir=str(working_dir),
             )
             await interface_registry.register("dashboard", dashboard, auto_start=True)
 
         # 2.3 ACP
         if acp_enabled:
             acp_facade = AgentFacade(
-                provider=config_store.get("agent.default_provider") or config_store.get("default_provider"),
+                provider=default_provider,
+                model=default_model,
                 working_dir=str(working_dir)
             )
             acp_interface = ACPInterface(facade=acp_facade, app=api_interface.app)
