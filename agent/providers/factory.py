@@ -1,3 +1,4 @@
+from copy import deepcopy
 from typing import Any, Optional
 
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -7,71 +8,170 @@ from langchain_openai import ChatOpenAI
 from agent.config import settings
 
 
-def get_providers_config() -> dict[str, dict]:
-    """Return provider registry metadata used by create_llm and ACP model picker."""
+def _openai_factory(model_name: str, config: dict[str, Any]):
+    return ChatOpenAI(
+        model=model_name,
+        api_key=config.get("api_key"),
+        base_url=config.get("base_url"),
+    )
+
+
+def get_builtin_provider_specs() -> dict[str, dict[str, Any]]:
+    """Return built-in provider templates used by dashboard and runtime merge."""
     return {
         "zai": {
+            "provider_id": "zai",
+            "display_name": "Z.AI",
+            "type": "builtin",
+            "runtime_supported": True,
             "default_model": "glm-4.7-flash",
             "models": ["glm-4.7-flash", "glm-4.5-flash"],
-            "api_key": settings.zai_api_key,
             "base_url": "https://api.z.ai/api/paas/v4/",
         },
-        # "openrouter": {
-        #     "default_model": "x-ai/grok-4.1-fast",
-        #     "models": ["x-ai/grok-4.1-fast", "openai/gpt-5-mini"],
-        #     "api_key": settings.openrouter_api_key,
-        #     "base_url": "https://openrouter.ai/api/v1/",
-        # },
-        # "megallm": {
-        #     "default_model": "qwen/qwen3-next-80b-a3b-instruct",
-        #     "models": ["qwen/qwen3-next-80b-a3b-instruct", "deepseek/deepseek-r1"],
-        #     "api_key": settings.megallm_api_key,
-        #     "base_url": "https://ai.megallm.io/v1",
-        # },
+        "openrouter": {
+            "provider_id": "openrouter",
+            "display_name": "OpenRouter",
+            "type": "builtin",
+            "runtime_supported": False,
+            "default_model": "x-ai/grok-4.1-fast",
+            "models": ["x-ai/grok-4.1-fast", "openai/gpt-5-mini"],
+            "base_url": "https://openrouter.ai/api/v1/",
+        },
+        "megallm": {
+            "provider_id": "megallm",
+            "display_name": "MegaLLM",
+            "type": "builtin",
+            "runtime_supported": False,
+            "default_model": "qwen/qwen3-next-80b-a3b-instruct",
+            "models": ["qwen/qwen3-next-80b-a3b-instruct", "deepseek/deepseek-r1"],
+            "base_url": "https://ai.megallm.io/v1",
+        },
         "google": {
+            "provider_id": "google",
+            "display_name": "Google Gemini",
+            "type": "builtin",
+            "runtime_supported": True,
             "default_model": "gemini-2.5-flash",
             "models": ["gemini-2.5-flash", "gemini-2.5-pro"],
-            "api_key": settings.gemini_api_key,
             "factory": lambda m, c: ChatGoogleGenerativeAI(
-                model=m, google_api_key=c["api_key"],
+                model=m,
+                google_api_key=c.get("api_key"),
             ),
         },
         "mistral": {
+            "provider_id": "mistral",
+            "display_name": "Mistral",
+            "type": "builtin",
+            "runtime_supported": True,
             "default_model": "devstral-2512",
             "models": ["devstral-2512", "mistral-medium-latest"],
-            "api_key": settings.mistral_api_key,
             "base_url": "https://api.mistral.ai/v1/",
         },
         "copilot": {
+            "provider_id": "copilot",
+            "display_name": "GitHub Copilot",
+            "type": "builtin",
+            "runtime_supported": True,
             "default_model": "github_copilot/gpt-5-mini",
             "models": ["github_copilot/gpt-5-mini", "github_copilot/gpt-4.1"],
             "extra_headers": {
                 "editor-version": "vscode/1.85.1",
-                "Copilot-Integration-Id": "vscode-chat"
+                "Copilot-Integration-Id": "vscode-chat",
             },
             "factory": lambda m, c: ChatLiteLLM(
-                model=m, extra_headers=c.get("extra_headers", {}),
+                model=m,
+                extra_headers=c.get("extra_headers", {}),
             ),
         },
-        # "opencode": {
-        #     "default_model": "kimi-k2.5-free",
-        #     "models": ["kimi-k2.5-free", "qwen3-coder-free"],
-        #     "api_key": settings.opencode_api_key,
-        #     "base_url": "https://opencode.ai/zen/v1",
-        # },
+        "opencode": {
+            "provider_id": "opencode",
+            "display_name": "OpenCode",
+            "type": "builtin",
+            "runtime_supported": False,
+            "default_model": "kimi-k2.5-free",
+            "models": ["kimi-k2.5-free", "qwen3-coder-free"],
+            "base_url": "https://opencode.ai/zen/v1",
+        },
         "nvidia": {
+            "provider_id": "nvidia",
+            "display_name": "NVIDIA",
+            "type": "builtin",
+            "runtime_supported": True,
             "default_model": "",
-            "models": ["minimaxai/minimax-m2.5","qwen/qwen3.5-397b-a17b", "qwen/qwen3.5-122b-a10b", "z-ai/glm5", "moonshotai/kimi-k2-thinking", "deepseek-ai/deepseek-v3.2"],
-            "api_key": settings.nvidia_api_key,
+            "models": [
+                "minimaxai/minimax-m2.5",
+                "qwen/qwen3.5-397b-a17b",
+                "qwen/qwen3.5-122b-a10b",
+                "z-ai/glm5",
+                "moonshotai/kimi-k2-thinking",
+                "deepseek-ai/deepseek-v3.2",
+            ],
             "base_url": "https://integrate.api.nvidia.com/v1",
         },
-        # "local": {
-        #     "default_model": "qwen3.5",
-        #     "models": ["qwen3.5", "qwen3.5-coder"],
-        #     "api_key": "",
-        #     "base_url": "http://localhost:8080/v1",
-        # }
     }
+
+
+def get_builtin_provider_catalog() -> list[dict[str, Any]]:
+    """Return built-in provider metadata for dashboard dropdowns."""
+    result: list[dict[str, Any]] = []
+    for provider_id, spec in get_builtin_provider_specs().items():
+        result.append(
+            {
+                "provider_id": provider_id,
+                "display_name": str(spec.get("display_name") or provider_id),
+                "type": "builtin",
+                "runtime_supported": bool(spec.get("runtime_supported", True)),
+                "default_model": str(spec.get("default_model") or ""),
+                "models": list(spec.get("models") or []),
+            }
+        )
+    return result
+
+
+def _get_config_store():
+    """Get ConfigStore if service registry is initialized, otherwise return None."""
+    try:
+        from agent.services.config_store import ConfigStore
+        from agent.services.registry import ServiceRegistry
+
+        return ServiceRegistry.get(ConfigStore)
+    except Exception:
+        return None
+
+
+def _load_runtime_provider_map() -> dict[str, dict[str, Any]]:
+    """Read provider definitions persisted by dashboard from ConfigStore."""
+    config_store = _get_config_store()
+    if not config_store:
+        return {}
+
+    data = config_store.get("agent.providers")
+    if isinstance(data, dict):
+        result: dict[str, dict[str, Any]] = {}
+        for provider_id, raw in data.items():
+            if isinstance(raw, dict):
+                normalized_id = str(provider_id or "").strip()
+                if normalized_id:
+                    result[normalized_id] = deepcopy(raw)
+        return result
+
+    return {}
+
+
+def _load_provider_api_key(provider_id: str) -> Optional[str]:
+    """Read provider API key from SecretStore-backed ConfigStore path."""
+    config_store = _get_config_store()
+    if not config_store:
+        return None
+
+    value = config_store.get(f"agent.providers.{provider_id}.api_key")
+    if value is None:
+        return None
+
+    normalized = str(value or "").strip()
+    if not normalized:
+        return None
+    return normalized
 
 
 def _format_model_value(provider: str, model_name: str) -> str:
@@ -90,9 +190,6 @@ def _format_model_value(provider: str, model_name: str) -> str:
 
 def _is_provider_configured(provider: str, config: dict[str, Any]) -> bool:
     """Return True when provider appears usable in current runtime."""
-    if provider == "local":
-        return True
-
     if "api_key" not in config:
         # Some providers (eg. copilot proxy) may authenticate via headers/session.
         return True
@@ -140,6 +237,168 @@ def _normalize_catalog_item(item: Any) -> Optional[dict[str, Any]]:
         }
 
     return None
+
+
+def get_dashboard_configured_model_catalog(
+    include_unconfigured: bool = False,
+) -> list[dict[str, Any]]:
+    """Return model catalog sourced strictly from dashboard provider config."""
+    runtime_map = _load_runtime_provider_map()
+    if not runtime_map:
+        return []
+
+    builtins = get_builtin_provider_specs()
+    providers_config = get_providers_config()
+    seen: set[str] = set()
+    catalog: list[dict[str, Any]] = []
+
+    source_items: list[dict[str, Any]] = []
+    for provider_id, item in runtime_map.items():
+        if not isinstance(item, dict):
+            continue
+        if item.get("enabled") is False:
+            continue
+
+        provider_type = str(item.get("type") or "").strip()
+        models: list[str] = []
+
+        if provider_type == "builtin":
+            models_raw = item.get("models") or []
+            if isinstance(models_raw, list) and models_raw:
+                models = [str(m).strip() for m in models_raw if str(m or "").strip()]
+            if not models:
+                builtin_key = str(item.get("builtin_key") or provider_id).strip().lower()
+                builtin_spec = builtins.get(builtin_key, {})
+                models = [str(m).strip() for m in (builtin_spec.get("models") or []) if str(m or "").strip()]
+        elif provider_type == "openai_compatible":
+            models_raw = item.get("models") or []
+            models = [str(m).strip() for m in models_raw if str(m or "").strip()]
+        else:
+            continue
+
+        for model_name in models:
+            source_items.append(
+                {
+                    "provider": provider_id,
+                    "model": model_name,
+                    "name": model_name,
+                    "enabled": True,
+                }
+            )
+
+    for item in source_items:
+        normalized = _normalize_catalog_item(item)
+        if not normalized:
+            continue
+
+        value = str(normalized.get("value") or "").strip()
+        provider = str(normalized.get("provider") or "").strip()
+
+        if not value or not provider:
+            continue
+        if value in seen:
+            continue
+
+        provider_cfg = providers_config.get(provider, {})
+        if not include_unconfigured and not _is_provider_configured(provider, provider_cfg):
+            continue
+
+        catalog.append(normalized)
+        seen.add(value)
+
+    return catalog
+
+
+def get_dashboard_configured_model_options(
+    include_unconfigured: bool = False,
+) -> list[str]:
+    """Return provider/model options sourced strictly from dashboard provider config."""
+    catalog = get_dashboard_configured_model_catalog(
+        include_unconfigured=include_unconfigured,
+    )
+    return [str(item["value"]) for item in catalog if item.get("value")]
+
+
+def get_providers_config() -> dict[str, dict]:
+    """Return runtime-capable provider registry used by create_llm and model picker."""
+    specs = get_builtin_provider_specs()
+    runtime_map = _load_runtime_provider_map()
+    has_runtime_source = bool(runtime_map)
+    providers: dict[str, dict[str, Any]] = {}
+
+    for provider_id, spec in specs.items():
+        if not bool(spec.get("runtime_supported", True)):
+            continue
+
+        # When dashboard has persisted providers, treat it as single source of truth.
+        if has_runtime_source and provider_id not in runtime_map:
+            continue
+
+        runtime_item = runtime_map.get(provider_id, {})
+        if isinstance(runtime_item, dict) and runtime_item.get("enabled") is False:
+            continue
+
+        api_key = _load_provider_api_key(provider_id)
+
+        models = runtime_item.get("models") if isinstance(runtime_item, dict) else None
+        if not isinstance(models, list) or not models:
+            models = list(spec.get("models") or [])
+
+        default_model = ""
+        if isinstance(runtime_item, dict):
+            default_model = str(runtime_item.get("default_model") or "").strip()
+        if not default_model:
+            default_model = str(spec.get("default_model") or "").strip()
+        if not default_model and models:
+            default_model = str(models[0])
+
+        config: dict[str, Any] = {
+            "default_model": default_model,
+            "models": models,
+        }
+
+        if "base_url" in spec:
+            if isinstance(runtime_item, dict) and runtime_item.get("base_url"):
+                config["base_url"] = runtime_item.get("base_url")
+            else:
+                config["base_url"] = spec.get("base_url")
+
+        if api_key is not None:
+            config["api_key"] = api_key
+
+        if "factory" in spec:
+            config["factory"] = spec["factory"]
+        if "extra_headers" in spec:
+            config["extra_headers"] = deepcopy(spec["extra_headers"])
+
+        providers[provider_id] = config
+
+    for provider_id, item in runtime_map.items():
+        if provider_id in providers:
+            continue
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("type") or "") != "openai_compatible":
+            continue
+        if item.get("enabled") is False:
+            continue
+
+        models_raw = item.get("models") or []
+        models = [str(m).strip() for m in models_raw if str(m or "").strip()]
+
+        default_model = str(item.get("default_model") or "").strip()
+        if not default_model and models:
+            default_model = models[0]
+
+        providers[provider_id] = {
+            "default_model": default_model,
+            "models": models,
+            "api_key": _load_provider_api_key(provider_id),
+            "base_url": str(item.get("base_url") or "").strip() or None,
+            "factory": _openai_factory,
+        }
+
+    return providers
 
 
 def get_default_model_catalog(
@@ -205,8 +464,39 @@ def get_default_model_options(
     return [str(item["value"]) for item in catalog if item.get("value")]
 
 
+def _infer_provider_from_model_hint(
+    model_hint: Optional[str],
+    providers_config: dict[str, dict[str, Any]],
+) -> tuple[Optional[str], Optional[str]]:
+    """Infer provider/model pair from configured provider model lists."""
+    raw_hint = str(model_hint or "").strip()
+    if not raw_hint:
+        return None, None
+
+    candidates: list[str] = [raw_hint]
+    if "/" in raw_hint:
+        candidates.append(raw_hint.split("/", 1)[1])
+
+    for provider_name, provider_cfg in providers_config.items():
+        models = provider_cfg.get("models") or []
+        for configured_model in models:
+            model_value = str(configured_model or "").strip()
+            if not model_value:
+                continue
+
+            normalized_value = _format_model_value(provider_name, model_value)
+            if raw_hint == normalized_value or raw_hint == model_value:
+                return provider_name, model_value
+
+            for candidate in candidates:
+                if candidate and candidate == model_value:
+                    return provider_name, model_value
+
+    return None, None
+
+
 def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
-    """Factory to create LLM instance
+    """Factory to create LLM instance.
 
     Args:
         provider: LLM provider (zai, openrouter, megallm, google)
@@ -216,53 +506,44 @@ def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
         LLM instance
     """
     providers_config = get_providers_config()
+    raw_model_input = str(model or settings.default_model or "").strip()
 
-    # 1. Resolve model & provider from inputs
     model = model or settings.default_model
 
-    # If model is in "provider/model_name" format, extract provider
     if model and "/" in model:
         extracted_provider, extracted_model = model.split("/", 1)
-        # If provider not explicitly passed, use extracted one
         if not provider:
             provider = extracted_provider
             model = extracted_model
         else:
-            # If explicit provider already provided, only get model name (or keep as-is if user intentionally)
-            # Here we prioritize input provider, and use separated model name
             model = extracted_model
 
-    # 2. Fallback provider if still None (case where model string doesn't have provider/ layout)
-    # Note: settings.default_provider was deleted, so we expect model string to be standard
-    # or caller must pass provider.
     if not provider:
-         # Try to get from default_model settings if it has standard format
-         default_parts = settings.default_model.split("/", 1)
-         if len(default_parts) == 2:
-             provider = default_parts[0]
-             # Use default provider only, model keeps resolved value from above
-             # (unless model is None, then already assigned from settings.default_model)
+        default_parts = settings.default_model.split("/", 1)
+        if len(default_parts) == 2:
+            provider = default_parts[0]
 
     if not provider:
         raise ValueError("Cannot determine provider. Please configure 'provider/model' or pass provider parameter.")
 
-
-    # Default factory cho OpenAI-compatible providers
-    def _openai_factory(m, c):
-        return ChatOpenAI(
-            model=m,
-            api_key=c["api_key"],
-            base_url=c.get("base_url"),
+    if provider not in providers_config:
+        inferred_provider, inferred_model = _infer_provider_from_model_hint(
+            raw_model_input,
+            providers_config,
         )
+        if inferred_provider:
+            provider = inferred_provider
+            if inferred_model:
+                model = inferred_model
 
     if provider not in providers_config:
-        raise ValueError(f"Provider '{provider}' is not supported. "
-                        f"Valid providers: {list(providers_config.keys())}")
+        raise ValueError(
+            f"Provider '{provider}' is not supported. "
+            f"Valid providers: {list(providers_config.keys())}"
+        )
 
     config = providers_config[provider]
-    # If model still None after all attempts (can't happen because settings.default_model), get provider default
     model_name = model or config["default_model"]
 
-    # Use factory function if provider has one, otherwise use OpenAI default
     factory_fn = config.get("factory", _openai_factory)
     return factory_fn(model_name, config)

@@ -11,17 +11,17 @@ def test_settings_loaded():
     assert settings.recursion_limit == 100
 
 
+from unittest.mock import MagicMock, patch
+
 def test_create_agent():
     """Test that agent can be created"""
-    # Skip if no API key
-    if not settings.zai_api_key:
-        pytest.skip("No ZAI API key configured")
-
-    agent = AgentFacade(
-        provider="zai",
-        working_dir=".",
-    ).agent
-    assert agent is not None
+    with patch("agent.core.facade.get_llm", return_value=MagicMock()):
+        facade = AgentFacade(
+            provider="local",
+            working_dir=".",
+        )
+        agent = facade.agent
+        assert agent is not None
 
 
 def test_create_agent_with_custom_tools():
@@ -33,19 +33,16 @@ def test_create_agent_with_custom_tools():
         """Say hello"""
         return f"Hello, {name}!"
 
-    # Skip if no API key
-    if not settings.zai_api_key:
-        pytest.skip("No ZAI API key configured")
+    with patch("agent.core.facade.get_llm", return_value=MagicMock()):
+        facade = AgentFacade(
+            provider="local",
+            working_dir="."
+        )
 
-    facade = AgentFacade(
-        provider="zai",
-        working_dir="."
-    )
-    # Lách Tools vào trong (vì tools load tự động bên trong Facade, ta mock hoặc override agents check ở mức facade)
-    from agent.core.graph import create_agent
-    
-    agent = create_agent(
-        llm=facade.llm,
-        tools=[hello_tool],
-    )
-    assert agent is not None
+        from agent.core.graph import create_agent
+
+        agent = create_agent(
+            llm=facade.llm,
+            tools=[hello_tool],
+        )
+        assert agent is not None
