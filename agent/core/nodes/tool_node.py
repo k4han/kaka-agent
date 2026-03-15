@@ -4,9 +4,12 @@ from typing import Literal
 from langchain_core.messages import ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END
+from langgraph.runtime import Runtime
 
 from agent.core.runtime_context import (
+    AgentRuntimeContext,
     reset_current_working_dir,
+    resolve_working_dir,
     set_current_working_dir,
 )
 from agent.core.state import AgentState
@@ -26,12 +29,20 @@ def create_tool_node(tools_by_name: dict):
         Async function node cho LangGraph
     """
 
-    async def tool_node(state: AgentState, config: RunnableConfig):
+    async def tool_node(
+        state: AgentState,
+        config: RunnableConfig,
+        runtime: Runtime[AgentRuntimeContext],
+    ):
         """Performs the tool call — async, passes config to tools."""
         # Propagate runtime working_dir from state into configurable metadata.
         config_payload = dict(config or {})
         configurable = dict(config_payload.get("configurable") or {})
-        runtime_working_dir = state.get("working_dir") if isinstance(state, dict) else None
+        runtime_working_dir = resolve_working_dir(
+            runtime=runtime,
+            state=state,
+            config=config,
+        )
         if runtime_working_dir:
             configurable["working_dir"] = runtime_working_dir
         config_payload["configurable"] = configurable

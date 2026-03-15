@@ -6,6 +6,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 from agent.core.checkpointer import create_checkpointer
 from agent.core.nodes import create_llm_call, create_tool_node, should_continue
+from agent.core.runtime_context import AgentRuntimeContext
 from agent.core.state import AgentState
 from agent.instructions import AgentType
 
@@ -51,7 +52,7 @@ def default_graph_builder(
     )
     tool_node = create_tool_node(tools_by_name)
 
-    builder = StateGraph(AgentState)
+    builder = StateGraph(AgentState, context_schema=AgentRuntimeContext)
 
     builder.add_node("llm_call", llm_call)
     builder.add_node("tool_node", tool_node)

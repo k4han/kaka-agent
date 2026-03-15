@@ -3,6 +3,7 @@ from typing import Callable, Dict, List, Literal, Optional
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 
+from agent.core.runtime_context import resolve_working_dir
 from agent.tools.tasks.loader import SubAgentConfig, load_all_sub_agents
 
 
@@ -102,7 +103,7 @@ class TaskToolkit:
             print(f"Warning: Failed to load sub-agents: {e}")
             self.subagents = {}
 
-    def _resolve_tools(self, toolkits: List[str]) -> list:
+    def _resolve_tools(self, toolkits: List[str], root_dir: str) -> list:
         """Resolve toolkit names to list of tool instances."""
         resolved = []
 
@@ -117,15 +118,15 @@ class TaskToolkit:
             elif tk == "file":
                 from agent.tools.file import FileToolkit
 
-                resolved.extend(FileToolkit(working_dir=self.root_dir).get_tools())
+                resolved.extend(FileToolkit(working_dir=root_dir).get_tools())
             elif tk == "bash":
                 from agent.tools.bash import BashToolkit
 
-                resolved.extend(BashToolkit(working_dir=self.root_dir).get_tools())
+                resolved.extend(BashToolkit(working_dir=root_dir).get_tools())
             elif tk == "code":
                 from agent.tools.code import CodeExecutionToolkit
 
-                resolved.extend(CodeExecutionToolkit(working_dir=self.root_dir).get_tools())
+                resolved.extend(CodeExecutionToolkit(working_dir=root_dir).get_tools())
             elif tk == "gmail":
                 from agent.tools.gmail import GmailToolkit
 
@@ -143,12 +144,14 @@ class TaskToolkit:
         subagent_name: Optional[str] = None,
         toolkits: List[str] = None,
         system_prompt: Optional[str] = None,
+        config=None,
     ) -> str:
         """Execute task delegation to sub-agent."""
 
         toolkits = toolkits or ["web"]
         prompt = system_prompt or DEFAULT_SUB_AGENT_PROMPT
         model_to_use = self.model
+        resolved_root_dir = resolve_working_dir(config=config, fallback=self.root_dir)
 
         graph_builder = None
         recursion_limit = 50 # Default recursion limit
@@ -170,7 +173,7 @@ class TaskToolkit:
             if agent_config.max_iter:
                 recursion_limit = agent_config.max_iter
 
-        tools = self._resolve_tools(toolkits)
+        tools = self._resolve_tools(toolkits, resolved_root_dir)
 
         if self.agent_factory:
             sub_agent = self.agent_factory(
@@ -187,12 +190,16 @@ class TaskToolkit:
             result = await sub_agent.ainvoke(
                 {
                     "messages": [{"role": "user", "content": task_description}],
-                    "working_dir": self.root_dir,
+                    "working_dir": resolved_root_dir,
                 },
                 config={
-                    "configurable": {"thread_id": f"delegate-{task_name}"},
+                    "configurable": {
+                        "thread_id": f"delegate-{task_name}",
+                        "working_dir": resolved_root_dir,
+                    },
                     "recursion_limit": recursion_limit,
                 },
+                context={"working_dir": resolved_root_dir},
             )
             return result["messages"][-1].content
         except Exception as e:

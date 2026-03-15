@@ -3,6 +3,7 @@ from typing import List
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 
+from agent.core.runtime_context import resolve_working_dir
 from agent.instructions.skill_loader import load_skill_detail
 
 
@@ -24,14 +25,15 @@ class SkillToolkit:
     def __init__(self, working_dir: str = "."):
         self.working_dir = working_dir
 
-    def _load_skill(self, skill_name: str) -> str:
+    def _load_skill(self, skill_name: str, config=None) -> str:
         """Load a specialized skill's detailed instructions by name.
 
         Use this when a task matches one of the available skills listed in context.
         Returns the full skill instructions including patterns, code examples,
         and best practices.
         """
-        return load_skill_detail(skill_name, working_dir=self.working_dir)
+        resolved_working_dir = resolve_working_dir(config=config, fallback=self.working_dir)
+        return load_skill_detail(skill_name, working_dir=resolved_working_dir)
 
     def get_tools(self) -> List[StructuredTool]:
         """Return list of tools for use with LangChain."""

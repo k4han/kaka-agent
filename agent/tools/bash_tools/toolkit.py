@@ -99,8 +99,7 @@ class BashToolkit:
         if not sessions:
             return "No active sessions"
 
-        result = f"Working directory: {self.working_dir}\n"
-        result += "Active sessions:\n"
+        result = "Active sessions:\n"
         for s in sessions:
             status = "✓ Running" if s["is_running"] else "✗ Stopped"
             result += f"  • {s['session_id']} - {s['working_dir']} [{status}]\n"
@@ -157,7 +156,7 @@ class BashToolkit:
             StructuredTool.from_function(
                 func=self._execute_terminal_command,
                 name="bash",
-                description=f"Run a shell command in working directory: {self.working_dir}. Session auto-created if not exists. Returns output, stderr and status.",
+                description="Run a shell command in the current working directory. Session is auto-created if needed and returns output, stderr, and status.",
                 args_schema=ExecuteCommandInput,
             ),
             StructuredTool.from_function(

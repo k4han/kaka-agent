@@ -116,7 +116,7 @@ class FileToolkit:
             StructuredTool.from_function(
                 func=self._edit,
                 name="edit",
-                description=f"Edit a file by finding and replacing exact content. More robust than patch - uses content matching instead of line numbers. Working directory: {self.working_dir}",
+                description="Edit a file by finding and replacing exact content. More robust than patch because it uses content matching instead of line numbers.",
                 args_schema=EditInput,
             ),
             StructuredTool.from_function(

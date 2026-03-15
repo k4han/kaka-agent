@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from agent.config import settings
 from agent.core.graph import create_agent, get_graph_builder
 from agent.core.graph_types import GraphBuilder
+from agent.core.runtime_context import AgentRuntimeContext
 from agent.instructions import AgentType
 from agent.providers import create_llm
 from agent.services.memory_service import MemoryService
@@ -89,6 +90,14 @@ class AgentFacade:
             "recursion_limit": settings.recursion_limit,
         }
 
+    def get_runtime_context(
+        self,
+        working_dir: Optional[str] = None,
+    ) -> AgentRuntimeContext:
+        """Build runtime context passed to LangGraph nodes."""
+        resolved_working_dir = working_dir or self.working_dir
+        return {"working_dir": resolved_working_dir}
+
     # ── Chat / Stream ────────────────────────────────────────
 
     async def chat(
@@ -110,6 +119,7 @@ class AgentFacade:
                 working_dir=resolved_cwd,
                 **metadata,
             ),
+            context=self.get_runtime_context(resolved_cwd),
         )
         return result["messages"][-1].content
 
@@ -132,6 +142,7 @@ class AgentFacade:
                 working_dir=resolved_cwd,
                 **metadata,
             ),
+            context=self.get_runtime_context(resolved_cwd),
             stream_mode="values",
         ):
             yield event
@@ -155,6 +166,7 @@ class AgentFacade:
                 working_dir=resolved_cwd,
                 **metadata,
             ),
+            context=self.get_runtime_context(resolved_cwd),
             stream_mode=["values", "messages"],
         ):
             yield {"mode": mode, "data": event}
@@ -178,6 +190,7 @@ class AgentFacade:
                 working_dir=resolved_cwd,
                 **metadata,
             ),
+            context=self.get_runtime_context(resolved_cwd),
         )
         return result["messages"][-1].content
 
@@ -200,6 +213,7 @@ class AgentFacade:
                 working_dir=resolved_cwd,
                 **metadata,
             ),
+            context=self.get_runtime_context(resolved_cwd),
             stream_mode="values",
         ):
             yield event
