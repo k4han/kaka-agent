@@ -36,7 +36,7 @@ def get_graph_builder(name: Optional[str] = None) -> GraphBuilder:
 
 
 def create_agent(
-    llm: Any,
+    llm: Any = None,
     tools: Optional[List] = None,
     system_prompt: Optional[str] = None,
     agent_type: AgentType = AgentType.PERSONAL_ASSISTANT,

@@ -8,9 +8,9 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from agent.config import settings
 from agent.core.graph import create_agent, get_graph_builder
 from agent.core.graph_types import GraphBuilder
+from agent.core.llm_cache import get_llm
 from agent.core.runtime_context import AgentRuntimeContext
 from agent.instructions import AgentType
-from agent.providers import create_llm
 from agent.services.memory_service import MemoryService
 from agent.tools.loader import get_default_tools
 
@@ -29,13 +29,12 @@ class AgentFacade:
         working_dir: str = ".",
         agent_type: AgentType = AgentType.CODING,
     ):
+        self.default_provider = provider
+        self.default_model = model
         self.provider = provider
         self.model = model
         self.working_dir = working_dir
         self.agent_type = agent_type
-
-        # Init LLM
-        self.llm = create_llm(provider=provider, model=model)
 
         # Init Tools
         self.tools = get_default_tools(
@@ -48,7 +47,7 @@ class AgentFacade:
 
         # Build Agent
         self.agent = create_agent(
-            llm=self.llm,
+            llm=None,
             tools=self.tools,
             agent_type=self.agent_type,
         )
@@ -65,26 +64,48 @@ class AgentFacade:
         graph_builder: Optional[GraphBuilder] = None,
     ) -> Any:
         """Dùng cho TaskToolkit (sub-agents)"""
-        llm = create_llm(provider=provider, model=model)
         return create_agent(
-            llm=llm,
+            llm=None,
             tools=tools or [],
             system_prompt=system_prompt,
             graph_builder=graph_builder,
+        )
+
+    @property
+    def llm(self):
+        """Backward-compatible accessor for the default LLM."""
+        return get_llm(provider=self.default_provider, model=self.default_model)
+
+    def _resolve_runtime_provider_model(
+        self,
+        provider: Optional[str] = None,
+        model: Optional[str] = None,
+    ) -> tuple[Optional[str], Optional[str]]:
+        return (
+            provider or self.default_provider,
+            model or self.default_model,
         )
 
     def get_runnable_config(
         self,
         thread_id: str,
         working_dir: Optional[str] = None,
+        provider: Optional[str] = None,
+        model: Optional[str] = None,
         **metadata,
     ) -> dict:
         """Đóng gói config cho Langchain."""
         resolved_working_dir = working_dir or self.working_dir
+        resolved_provider, resolved_model = self._resolve_runtime_provider_model(
+            provider=provider,
+            model=model,
+        )
         return {
             "configurable": {
                 "thread_id": thread_id,
                 "working_dir": resolved_working_dir,
+                "provider": resolved_provider,
+                "model": resolved_model,
                 **metadata,
             },
             "recursion_limit": settings.recursion_limit,
@@ -93,10 +114,20 @@ class AgentFacade:
     def get_runtime_context(
         self,
         working_dir: Optional[str] = None,
+        provider: Optional[str] = None,
+        model: Optional[str] = None,
     ) -> AgentRuntimeContext:
         """Build runtime context passed to LangGraph nodes."""
         resolved_working_dir = working_dir or self.working_dir
-        return {"working_dir": resolved_working_dir}
+        resolved_provider, resolved_model = self._resolve_runtime_provider_model(
+            provider=provider,
+            model=model,
+        )
+        return {
+            "working_dir": resolved_working_dir,
+            "provider": resolved_provider,
+            "model": resolved_model,
+        }
 
     # ── Chat / Stream ────────────────────────────────────────
 
@@ -105,6 +136,8 @@ class AgentFacade:
         message: str,
         thread_id: str,
         cwd: Optional[str] = None,
+        provider: Optional[str] = None,
+        model: Optional[str] = None,
         **metadata,
     ) -> str:
         """Gửi message tới LLM và nhận câu trả lời dạng text."""
@@ -117,9 +150,15 @@ class AgentFacade:
             config=self.get_runnable_config(
                 thread_id,
                 working_dir=resolved_cwd,
+                provider=provider,
+                model=model,
                 **metadata,
             ),
-            context=self.get_runtime_context(resolved_cwd),
+            context=self.get_runtime_context(
+                resolved_cwd,
+                provider=provider,
+                model=model,
+            ),
         )
         return result["messages"][-1].content
 
@@ -128,6 +167,8 @@ class AgentFacade:
         message: str,
         thread_id: str,
         cwd: Optional[str] = None,
+        provider: Optional[str] = None,
+        model: Optional[str] = None,
         **metadata,
     ) -> AsyncGenerator[dict, None]:
         """Stream response. Yield state dictionary qua từng node."""
@@ -140,9 +181,15 @@ class AgentFacade:
             config=self.get_runnable_config(
                 thread_id,
                 working_dir=resolved_cwd,
+                provider=provider,
+                model=model,
                 **metadata,
             ),
-            context=self.get_runtime_context(resolved_cwd),
+            context=self.get_runtime_context(
+                resolved_cwd,
+                provider=provider,
+                model=model,
+            ),
             stream_mode="values",
         ):
             yield event
@@ -152,6 +199,8 @@ class AgentFacade:
         message: str,
         thread_id: str,
         cwd: Optional[str] = None,
+        provider: Optional[str] = None,
+        model: Optional[str] = None,
         **metadata,
     ) -> AsyncGenerator[dict, None]:
         """Stream response for ACP with both graph state and token chunks."""
@@ -164,9 +213,15 @@ class AgentFacade:
             config=self.get_runnable_config(
                 thread_id,
                 working_dir=resolved_cwd,
+                provider=provider,
+                model=model,
                 **metadata,
             ),
-            context=self.get_runtime_context(resolved_cwd),
+            context=self.get_runtime_context(
+                resolved_cwd,
+                provider=provider,
+                model=model,
+            ),
             stream_mode=["values", "messages"],
         ):
             yield {"mode": mode, "data": event}
@@ -176,6 +231,8 @@ class AgentFacade:
         message: str,
         thread_id: str,
         cwd: Optional[str] = None,
+        provider: Optional[str] = None,
+        model: Optional[str] = None,
         **metadata,
     ) -> str:
         """Sync ver của chat()."""
@@ -188,9 +245,15 @@ class AgentFacade:
             config=self.get_runnable_config(
                 thread_id,
                 working_dir=resolved_cwd,
+                provider=provider,
+                model=model,
                 **metadata,
             ),
-            context=self.get_runtime_context(resolved_cwd),
+            context=self.get_runtime_context(
+                resolved_cwd,
+                provider=provider,
+                model=model,
+            ),
         )
         return result["messages"][-1].content
 
@@ -199,6 +262,8 @@ class AgentFacade:
         message: str,
         thread_id: str,
         cwd: Optional[str] = None,
+        provider: Optional[str] = None,
+        model: Optional[str] = None,
         **metadata,
     ):
         """Sync ver của stream_chat()."""
@@ -211,9 +276,15 @@ class AgentFacade:
             config=self.get_runnable_config(
                 thread_id,
                 working_dir=resolved_cwd,
+                provider=provider,
+                model=model,
                 **metadata,
             ),
-            context=self.get_runtime_context(resolved_cwd),
+            context=self.get_runtime_context(
+                resolved_cwd,
+                provider=provider,
+                model=model,
+            ),
             stream_mode="values",
         ):
             yield event

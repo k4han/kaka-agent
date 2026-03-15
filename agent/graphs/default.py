@@ -1,6 +1,5 @@
 from typing import List, Optional
 
-from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
@@ -12,7 +11,7 @@ from agent.instructions import AgentType
 
 
 def default_graph_builder(
-    llm: BaseChatModel,
+    llm=None,
     tools: Optional[List] = None,
     system_prompt: Optional[str] = None,
     agent_type: AgentType = AgentType.CODING,
@@ -28,7 +27,7 @@ def default_graph_builder(
     create_agent() will pass: llm, tools, system_prompt, agent_type, checkpointer.
 
     Args:
-        llm: Initialized LLM instance (BaseChatModel)
+        llm: Ignored in runtime-model mode; kept for backward compatibility.
         tools: List of tools. Default [] (no tools)
         system_prompt: Custom system prompt. If None, use template based on agent_type
         agent_type: Agent type — selects prompt template (CODING, PERSONAL_ASSISTANT, DOCS_GEN)
@@ -44,11 +43,9 @@ def default_graph_builder(
 
     tools = tools or []
     tools_by_name = {tool.name: tool for tool in tools}
-    # Bind tools to LLM
-    llm_with_tools = llm.bind_tools(tools)
 
     llm_call = create_llm_call(
-        llm_with_tools, system_prompt=system_prompt, agent_type=agent_type
+        tools, system_prompt=system_prompt, agent_type=agent_type
     )
     tool_node = create_tool_node(tools_by_name)
 

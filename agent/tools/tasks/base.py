@@ -150,7 +150,13 @@ class TaskToolkit:
 
         toolkits = toolkits or ["web"]
         prompt = system_prompt or DEFAULT_SUB_AGENT_PROMPT
-        model_to_use = self.model
+        
+        # Ưu tiên runtime provider/model từ config (nếu có), fallback về instance values
+        cfg = (config or {}).get("configurable", {}) if isinstance(config, dict) else {}
+        runtime_provider = cfg.get("provider") or self.provider
+        runtime_model = cfg.get("model") or self.model
+        
+        model_to_use = runtime_model
         resolved_root_dir = resolve_working_dir(config=config, fallback=self.root_dir)
 
         graph_builder = None
@@ -177,7 +183,7 @@ class TaskToolkit:
 
         if self.agent_factory:
             sub_agent = self.agent_factory(
-                provider=self.provider,
+                provider=runtime_provider,
                 model=model_to_use,
                 tools=tools,
                 system_prompt=prompt,
@@ -196,10 +202,16 @@ class TaskToolkit:
                     "configurable": {
                         "thread_id": f"delegate-{task_name}",
                         "working_dir": resolved_root_dir,
+                        "provider": runtime_provider,
+                        "model": model_to_use,
                     },
                     "recursion_limit": recursion_limit,
                 },
-                context={"working_dir": resolved_root_dir},
+                context={
+                    "working_dir": resolved_root_dir,
+                    "provider": runtime_provider,
+                    "model": model_to_use,
+                },
             )
             return result["messages"][-1].content
         except Exception as e:

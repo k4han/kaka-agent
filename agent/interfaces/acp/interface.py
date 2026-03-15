@@ -230,7 +230,6 @@ class ACPInterface(BaseInterface):
         provider: Optional[str] = None,
         model: Optional[str] = None,
         model_options: Optional[list[str | dict]] = None,
-        facade_factory: Optional[Callable[..., Any]] = None,
     ):
         """
         Args:
@@ -239,10 +238,8 @@ class ACPInterface(BaseInterface):
             provider: Default provider used for ACP sessions.
             model: Default model used for ACP sessions.
             model_options: Optional model options shown to ACP clients.
-            facade_factory: Factory used to create per-session facades when model changes.
         """
         self._facade = facade
-        self._facade_factory = facade_factory
         self._app = app
         self._running = False
         self._provider = provider
@@ -250,7 +247,6 @@ class ACPInterface(BaseInterface):
         self._model_options = self._normalize_model_options(model_options)
         self._working_dir = getattr(facade, "working_dir", ".")
         self._sessions: dict[str, dict] = {}  # session_id → {cwd, ...}
-        self._session_facades: dict[str, Any] = {}
 
     @staticmethod
     def _label_from_model_value(value: str) -> str:
@@ -334,33 +330,6 @@ class ACPInterface(BaseInterface):
             return model.split("/", 1)[0]
         return None
 
-    def _get_facade_for_session(self, session_id: str):
-        session = self._sessions.get(session_id)
-        if not session:
-            return self._facade
-
-        model = str(session.get("model") or "")
-        provider = session.get("provider")
-
-        should_use_default = (
-            model == str(self._default_model or "")
-            and provider == self._provider
-        )
-        if should_use_default or self._facade_factory is None:
-            return self._facade
-
-        existing = self._session_facades.get(session_id)
-        if existing is not None:
-            return existing
-
-        created = self._facade_factory(
-            provider=provider,
-            model=model,
-            working_dir=self._working_dir,
-        )
-        self._session_facades[session_id] = created
-        return created
-
     def _update_session_model(self, session_id: str, value: str) -> dict:
         session = self._sessions[session_id]
         selected_model = value
@@ -368,7 +337,6 @@ class ACPInterface(BaseInterface):
 
         session["model"] = selected_model
         session["provider"] = selected_provider
-        self._session_facades.pop(session_id, None)
 
         return self._build_model_config_option(selected_model)
 
@@ -416,7 +384,7 @@ class ACPInterface(BaseInterface):
             self._sessions[session_id] = {
                 "cwd": req.cwd,
                 "source": "acp",
-                "provider": self._provider,
+                "provider": self._derive_provider_from_model(current_model) or self._provider,
                 "model": current_model,
             }
             logger.debug("ACP session created: %s  cwd=%s", session_id, req.cwd)
@@ -450,7 +418,9 @@ class ACPInterface(BaseInterface):
                 raise HTTPException(status_code=404, detail="Session not found")
 
             cwd = self._sessions[session_id]["cwd"]
-            session_facade = self._get_facade_for_session(session_id)
+            session = self._sessions[session_id]
+            runtime_provider = session.get("provider")
+            runtime_model = session.get("model")
 
             async def generate():
                 sent_text_chunk = False
@@ -458,18 +428,22 @@ class ACPInterface(BaseInterface):
                 last_final_text = ""
                 last_thought_text = ""
                 try:
-                    stream_method = getattr(session_facade, "stream_chat_acp", None)
+                    stream_method = getattr(self._facade, "stream_chat_acp", None)
                     if callable(stream_method):
                         event_stream = stream_method(
                             message=req.text,
                             thread_id=session_id,
                             cwd=cwd,
+                            provider=runtime_provider,
+                            model=runtime_model,
                         )
                     else:
-                        event_stream = session_facade.stream_chat(
+                        event_stream = self._facade.stream_chat(
                             message=req.text,
                             thread_id=session_id,
                             cwd=cwd,
+                            provider=runtime_provider,
+                            model=runtime_model,
                         )
 
                     async for event in event_stream:
@@ -522,7 +496,7 @@ class ACPInterface(BaseInterface):
                             continue
 
                         last_msg = messages[-1]
-                        event_type, tools = session_facade.classify_stream_event(last_msg)
+                        event_type, tools = self._facade.classify_stream_event(last_msg)
 
                         text = ""
                         thought = ""
@@ -574,10 +548,12 @@ class ACPInterface(BaseInterface):
 
                     # Graceful degradation: always ensure at least one final text chunk.
                     if not sent_text_chunk:
-                        response = await session_facade.chat(
+                        response = await self._facade.chat(
                             message=req.text,
                             thread_id=session_id,
                             cwd=cwd,
+                            provider=runtime_provider,
+                            model=runtime_model,
                         )
                         chunk_data = json.dumps(
                             {"text": response, "event_type": "final", "tools": []}
@@ -595,7 +571,6 @@ class ACPInterface(BaseInterface):
         @self._app.delete("/acp/sessions/{session_id}")
         async def close_session(session_id: str):
             self._sessions.pop(session_id, None)
-            self._session_facades.pop(session_id, None)
             return {"deleted": session_id}
 
         @self._app.get("/acp/sessions")

@@ -30,6 +30,7 @@ class DiscordBot(BaseMessengerBot):
         secret_store=None,
         pairing_service=None,
         event_bus=None,
+        facade=None,
     ):
         """Initialize DiscordBot.
 
@@ -53,6 +54,7 @@ class DiscordBot(BaseMessengerBot):
             recursion_limit=recursion_limit,
             config_store=config_store,
             secret_store=secret_store,
+            facade=facade,
         )
 
         self.pairing_service = pairing_service

@@ -14,7 +14,6 @@ from pathlib import Path
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
-from agent.core.facade import AgentFacade
 from agent.dashboard.interface import DashboardInterface
 
 # Import interfaces
@@ -22,6 +21,7 @@ from agent.interfaces.acp.interface import ACPInterface
 from agent.interfaces.api.interface import ApiInterface
 from agent.providers.factory import get_default_model_options
 from agent.runtime.interface_registry import InterfaceRegistry
+from agent.services.agent_runtime import AgentRuntimeProvider
 from agent.services.bot_manager import BotManager
 from agent.services.config_store import ConfigStore
 from agent.services.container import init_services
@@ -71,6 +71,12 @@ async def shutdown(interface_registry, bot_manager, scheduler):
         if closed:
             logger.info(f"💾 Flushed & closed {len(closed)} checkpointer(s)")
 
+    try:
+        runtime_provider = ServiceRegistry.get(AgentRuntimeProvider)
+        await runtime_provider.aclose()
+    except Exception as e:
+        logger.error(f"Error closing runtime provider: {e}", exc_info=True)
+
     # 5. Close terminal sessions để tránh zombie processes
     try:
         from agent.tools.bash_tools.manager import TerminalSessionManager
@@ -87,9 +93,10 @@ async def run_agent():
     logger.info("🚀 Starting Kaka-Agent v2...")
 
     # 1. Initialize Core Services
-    init_services(agent_factory=AgentFacade)
+    init_services()
 
     config_store = ServiceRegistry.get(ConfigStore)
+    runtime_provider = ServiceRegistry.get(AgentRuntimeProvider)
     interface_registry = ServiceRegistry.get(InterfaceRegistry)
     bot_manager = ServiceRegistry.get(BotManager)
     scheduler = ServiceRegistry.get(SchedulerService)
@@ -153,6 +160,7 @@ async def run_agent():
         # 2.1 Start Shared API Server
         api_interface = ApiInterface(config_store=config_store)
         await interface_registry.register("api", api_interface, auto_start=True)
+        shared_facade = runtime_provider.get_default_facade()
 
         # 2.2 Dashboard
         if dashboard_enabled:
@@ -161,27 +169,18 @@ async def run_agent():
                 provider=default_provider,
                 model=default_model,
                 working_dir=str(working_dir),
+                facade=shared_facade,
             )
             await interface_registry.register("dashboard", dashboard, auto_start=True)
 
         # 2.3 ACP
         if acp_enabled:
-            acp_facade = AgentFacade(
-                provider=default_provider,
-                model=default_model,
-                working_dir=str(working_dir)
-            )
             acp_interface = ACPInterface(
-                facade=acp_facade,
+                facade=shared_facade,
                 app=api_interface.app,
                 provider=default_provider,
                 model=default_model,
                 model_options=acp_model_options,
-                facade_factory=lambda provider, model, working_dir: AgentFacade(
-                    provider=provider,
-                    model=model,
-                    working_dir=working_dir,
-                ),
             )
             await interface_registry.register("acp", acp_interface, auto_start=True)
 
@@ -190,7 +189,11 @@ async def run_agent():
     # Telegram
     if config_store.get("bots.telegram.enabled"):
         try:
-            bot_manager.register("telegram", working_dir=str(working_dir))
+            bot_manager.register(
+                "telegram",
+                working_dir=str(working_dir),
+                facade=runtime_provider.get_default_facade(),
+            )
             # Start via BotManager (It will automatically delegate to InterfaceRegistry)
             await bot_manager.start("telegram")
         except ValueError as e:
@@ -199,7 +202,11 @@ async def run_agent():
     # Discord
     if config_store.get("bots.discord.enabled"):
         try:
-            bot_manager.register("discord", working_dir=str(working_dir))
+            bot_manager.register(
+                "discord",
+                working_dir=str(working_dir),
+                facade=runtime_provider.get_default_facade(),
+            )
             await bot_manager.start("discord")
         except ValueError as e:
             logger.warning(f"⚠️ Discord bot: {e}")

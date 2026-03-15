@@ -11,6 +11,8 @@ class AgentRuntimeContext(TypedDict, total=False):
     """Request-scoped runtime context passed to LangGraph."""
 
     working_dir: str
+    provider: str | None
+    model: str | None
 
 
 _current_working_dir: ContextVar[Optional[str]] = ContextVar(
@@ -47,6 +49,32 @@ def get_working_dir_from_runtime(runtime: Any = None) -> Optional[str]:
 
     working_dir = context.get("working_dir")
     return str(working_dir) if working_dir else None
+
+
+def get_provider_from_runtime(runtime: Any = None) -> Optional[str]:
+    """Extract provider from LangGraph runtime context."""
+    if runtime is None:
+        return None
+
+    context = getattr(runtime, "context", None)
+    if not context:
+        return None
+
+    provider = context.get("provider")
+    return str(provider) if provider else None
+
+
+def get_model_from_runtime(runtime: Any = None) -> Optional[str]:
+    """Extract model from LangGraph runtime context."""
+    if runtime is None:
+        return None
+
+    context = getattr(runtime, "context", None)
+    if not context:
+        return None
+
+    model = context.get("model")
+    return str(model) if model else None
 
 
 def resolve_working_dir(

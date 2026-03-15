@@ -4,6 +4,7 @@ import logging
 from typing import Any, Callable, Optional
 
 from agent.runtime.interface_registry import InterfaceRegistry
+from agent.services.agent_runtime import AgentRuntimeProvider
 from agent.services.auth import AuthService
 from agent.services.bot_manager import BotManager
 from agent.services.config_store import ConfigStore
@@ -54,12 +55,18 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
 
     # InterfaceRegistry (created before BotManager for injection)
     interface_registry = InterfaceRegistry()
+    runtime_provider = AgentRuntimeProvider(config_store=config_store)
 
     # BotManager gets InterfaceRegistry for unified lifecycle management
     bot_manager = BotManager(config_store=config_store, event_bus=event_bus, interface_registry=interface_registry)
 
     # Scheduler lazily creates its storage based on settings
-    scheduler = SchedulerService(db_path=db_path, agent_factory=agent_factory, event_bus=event_bus)
+    resolved_agent_factory = agent_factory or runtime_provider.get_default_facade
+    scheduler = SchedulerService(
+        db_path=db_path,
+        agent_factory=resolved_agent_factory,
+        event_bus=event_bus,
+    )
 
     # Register instance into Registry for dashboard/tools access via get_xxx() wrapper
     ServiceRegistry.register(EventBus, event_bus)
@@ -68,6 +75,7 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
     ServiceRegistry.register(UserStore, user_store)
     ServiceRegistry.register(AuthService, auth_service)
     ServiceRegistry.register(PairingService, pairing_service)
+    ServiceRegistry.register(AgentRuntimeProvider, runtime_provider)
     ServiceRegistry.register(BotManager, bot_manager)
     ServiceRegistry.register(SchedulerService, scheduler)
     ServiceRegistry.register(InterfaceRegistry, interface_registry)

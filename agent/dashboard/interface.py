@@ -23,6 +23,7 @@ class DashboardInterface(BaseInterface):
         provider: Optional[str] = None,
         model: Optional[str] = None,
         working_dir: Optional[str] = None,
+        facade: Optional[AgentFacade] = None,
     ):
         """
         Args:
@@ -35,7 +36,7 @@ class DashboardInterface(BaseInterface):
         self.provider = provider
         self.model = model
         self.working_dir = working_dir or "."
-        self.chat_facade = AgentFacade(
+        self.chat_facade = facade or AgentFacade(
             provider=self.provider,
             model=self.model,
             working_dir=self.working_dir,

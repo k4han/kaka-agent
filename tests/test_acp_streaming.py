@@ -67,15 +67,17 @@ class _FakeFacadeFallback:
         return AgentFacade.classify_stream_event(last_msg)
 
 
-class _FakeFacadeFactoryFacade(_FakeFacadeFallback):
-    def __init__(self, model_name: str):
-        self.model_name = model_name
+class _FakeRuntimeModelFacade(_FakeFacadeFallback):
+    def __init__(self):
+        self.calls = []
 
     async def stream_chat(self, message: str, thread_id: str, **metadata):
-        yield {"messages": [AIMessage(content=f"model={self.model_name}")]}
+        self.calls.append(metadata)
+        yield {"messages": [AIMessage(content=f"model={metadata.get('model')}")]}
 
     async def chat(self, message: str, thread_id: str, **metadata):
-        return f"model={self.model_name}"
+        self.calls.append(metadata)
+        return f"model={metadata.get('model')}"
 
 
 class _FakeFacadeACPStream:
@@ -291,21 +293,16 @@ async def test_acp_create_session_returns_model_config_options():
 
 
 @pytest.mark.asyncio
-async def test_acp_set_config_option_updates_session_model_and_uses_session_facade():
+async def test_acp_set_config_option_updates_session_model_and_uses_runtime_model():
     app = FastAPI()
-    created_models: list[str] = []
-
-    def _factory(provider=None, model=None, working_dir=None):
-        created_models.append(str(model))
-        return _FakeFacadeFactoryFacade(model_name=str(model))
+    facade = _FakeRuntimeModelFacade()
 
     interface = ACPInterface(
-        facade=_FakeFacadeFallback(),
+        facade=facade,
         app=app,
         provider="zai",
         model="zai/glm-4.7-flash",
         model_options=["zai/glm-4.7-flash", "zai/glm-4.5-flash"],
-        facade_factory=_factory,
     )
     interface._register_routes()
 
@@ -341,7 +338,9 @@ async def test_acp_set_config_option_updates_session_model_and_uses_session_faca
         decoded.append(json.loads(raw))
 
     assert any(item.get("text") == "model=zai/glm-4.5-flash" for item in decoded)
-    assert created_models == ["zai/glm-4.5-flash"]
+    assert facade.calls
+    assert facade.calls[-1]["model"] == "zai/glm-4.5-flash"
+    assert facade.calls[-1]["provider"] == "zai"
 
 
 class _SessionCollector:

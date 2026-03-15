@@ -35,6 +35,7 @@ class BaseMessengerBot(BaseInterface):
         recursion_limit: Optional[int] = None,
         config_store=None,
         secret_store=None,
+        facade: Optional[AgentFacade] = None,
     ):
         """Initialize BaseMessengerBot.
 
@@ -80,7 +81,7 @@ class BaseMessengerBot(BaseInterface):
         self.recursion_limit = recursion_limit or settings.recursion_limit
 
         # Create shared agent via Facade
-        self.facade = AgentFacade(
+        self.facade = facade or AgentFacade(
             provider=self.provider,
             model=self.model,
             working_dir=self.working_dir,
@@ -124,7 +125,13 @@ class BaseMessengerBot(BaseInterface):
             Agent's response
         """
         try:
-            response = await self.facade.chat(message, thread_id=user_id, **metadata)
+            response = await self.facade.chat(
+                message,
+                thread_id=user_id,
+                provider=self.provider,
+                model=self.model,
+                **metadata,
+            )
 
             # Publish event to increment message count
             try:
@@ -149,7 +156,13 @@ class BaseMessengerBot(BaseInterface):
         self, message: str, user_id: str, **metadata
     ) -> AsyncGenerator[dict, None]:
         """Stream response node-by-node from agent."""
-        async for event in self.facade.stream_chat(message, thread_id=user_id, **metadata):
+        async for event in self.facade.stream_chat(
+            message,
+            thread_id=user_id,
+            provider=self.provider,
+            model=self.model,
+            **metadata,
+        ):
             yield event
 
         # Publish event to increment message count sau khi stream xong
