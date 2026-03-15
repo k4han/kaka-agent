@@ -23,6 +23,11 @@ class ConfigUpdateRequest(BaseModel):
     value: Any
 
 
+class ModelCatalogUpdateRequest(BaseModel):
+    """Request model for replacing model catalog list."""
+    models: list[Any]
+
+
 class BotActionResponse(BaseModel):
     """Response model for bot actions."""
     name: str

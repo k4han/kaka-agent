@@ -39,6 +39,7 @@ from acp.schema import (
     InitializeResponse,
     NewSessionResponse,
     PromptResponse,
+    SetSessionConfigOptionResponse,
     Implementation,
     AgentCapabilities,
     PromptCapabilities
@@ -99,6 +100,8 @@ class ACPProxy:
         self._pending_tool_calls: dict[str, dict[str, list[str]]] = {}
         # session_id -> tool_call_id -> terminal_id
         self._tool_terminals: dict[str, dict[str, str]] = {}
+        # session_id -> config options state for ACP selectors
+        self._session_config_options: dict[str, list[dict]] = {}
 
     @staticmethod
     def _normalize_raw_output(value):
@@ -224,9 +227,54 @@ class ACPProxy:
                 "proxy_session_id": f"acp_{uuid.uuid4().hex[:8]}",
             })
             r.raise_for_status()
-            return NewSessionResponse(sessionId=r.json()["session_id"])
+            payload = r.json()
+            session_id = payload["session_id"]
+
+            response_payload = {"sessionId": session_id}
+            config_options = payload.get("config_options")
+            if isinstance(config_options, list):
+                response_payload["configOptions"] = config_options
+                self._session_config_options[session_id] = config_options
+
+            return NewSessionResponse(**response_payload)
         except Exception as e:
             raise RuntimeError(f"Platform unreachable: {e}")
+
+    async def set_config_option(self, config_id: str, session_id: str, value: str, **kwargs) -> SetSessionConfigOptionResponse:
+        """Forward config updates to ACP server and keep a local fallback cache."""
+        try:
+            response = await self.http_client.post(
+                f"/acp/sessions/{session_id}/config-options",
+                json={"config_id": config_id, "value": value},
+            )
+            response.raise_for_status()
+
+            payload = response.json()
+            config_options = payload.get("config_options")
+            if isinstance(config_options, list):
+                self._session_config_options[session_id] = config_options
+                return SetSessionConfigOptionResponse(configOptions=config_options)
+        except Exception:
+            pass
+
+        config_options = self._session_config_options.get(session_id) or []
+        next_options: list[dict] = []
+        for option in config_options:
+            if not isinstance(option, dict):
+                continue
+            copied_option = dict(option)
+            if str(copied_option.get("id") or "") == config_id:
+                allowed_values = {
+                    str(item.get("value"))
+                    for item in copied_option.get("options") or []
+                    if isinstance(item, dict) and "value" in item
+                }
+                if value in allowed_values:
+                    copied_option["currentValue"] = value
+            next_options.append(copied_option)
+
+        self._session_config_options[session_id] = next_options
+        return SetSessionConfigOptionResponse(configOptions=next_options)
 
     async def prompt(self, prompt: list, session_id: str, **kwargs) -> PromptResponse:
         # Each prompt has its own tool-call lifecycle.

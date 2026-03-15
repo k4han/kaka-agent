@@ -67,6 +67,17 @@ class _FakeFacadeFallback:
         return AgentFacade.classify_stream_event(last_msg)
 
 
+class _FakeFacadeFactoryFacade(_FakeFacadeFallback):
+    def __init__(self, model_name: str):
+        self.model_name = model_name
+
+    async def stream_chat(self, message: str, thread_id: str, **metadata):
+        yield {"messages": [AIMessage(content=f"model={self.model_name}")]}
+
+    async def chat(self, message: str, thread_id: str, **metadata):
+        return f"model={self.model_name}"
+
+
 @pytest.mark.asyncio
 async def test_acp_prompt_streams_multiple_chunks_with_tool_events():
     app = FastAPI()
@@ -138,6 +149,95 @@ async def test_acp_prompt_stream_fallback_to_final_chat():
 
     assert payloads[-1]["text"] == "fallback final"
     assert payloads[-1]["event_type"] == "final"
+
+
+@pytest.mark.asyncio
+async def test_acp_create_session_returns_model_config_options():
+    app = FastAPI()
+    interface = ACPInterface(
+        facade=_FakeFacadeFallback(),
+        app=app,
+        provider="zai",
+        model="zai/glm-4.7-flash",
+        model_options=["zai/glm-4.7-flash", "zai/glm-4.5-flash"],
+    )
+    interface._register_routes()
+
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        create = await client.post(
+            "/acp/sessions", json={"cwd": ".", "proxy_session_id": "acp_picker_1"}
+        )
+
+    assert create.status_code == 200
+    payload = create.json()
+    assert payload["session_id"] == "acp_picker_1"
+
+    config_options = payload["config_options"]
+    assert len(config_options) == 1
+    model_option = config_options[0]
+    assert model_option["id"] == "model"
+    assert model_option["category"] == "model"
+    assert model_option["type"] == "select"
+    assert model_option["currentValue"] == "zai/glm-4.7-flash"
+    assert [item["value"] for item in model_option["options"]] == [
+        "zai/glm-4.7-flash",
+        "zai/glm-4.5-flash",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_acp_set_config_option_updates_session_model_and_uses_session_facade():
+    app = FastAPI()
+    created_models: list[str] = []
+
+    def _factory(provider=None, model=None, working_dir=None):
+        created_models.append(str(model))
+        return _FakeFacadeFactoryFacade(model_name=str(model))
+
+    interface = ACPInterface(
+        facade=_FakeFacadeFallback(),
+        app=app,
+        provider="zai",
+        model="zai/glm-4.7-flash",
+        model_options=["zai/glm-4.7-flash", "zai/glm-4.5-flash"],
+        facade_factory=_factory,
+    )
+    interface._register_routes()
+
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        create = await client.post(
+            "/acp/sessions", json={"cwd": ".", "proxy_session_id": "acp_switch_1"}
+        )
+        assert create.status_code == 200
+
+        set_config = await client.post(
+            "/acp/sessions/acp_switch_1/config-options",
+            json={"config_id": "model", "value": "zai/glm-4.5-flash"},
+        )
+        assert set_config.status_code == 200
+        payload = set_config.json()
+        assert payload["config_options"][0]["currentValue"] == "zai/glm-4.5-flash"
+
+        async with client.stream(
+            "POST", "/acp/sessions/acp_switch_1/prompt", json={"text": "hi"}
+        ) as response:
+            lines = [
+                line
+                async for line in response.aiter_lines()
+                if line.startswith("data: ")
+            ]
+
+    decoded = []
+    for line in lines:
+        raw = line[6:]
+        if raw == "[DONE]":
+            continue
+        decoded.append(json.loads(raw))
+
+    assert any(item.get("text") == "model=zai/glm-4.5-flash" for item in decoded)
+    assert created_models == ["zai/glm-4.5-flash"]
 
 
 class _SessionCollector:
@@ -320,6 +420,112 @@ async def test_acp_proxy_initialize_caches_terminal_capability():
 
     assert response.protocolVersion == 1
     assert proxy._client_supports_terminal is True
+
+    await proxy.http_client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_acp_proxy_new_session_preserves_model_config_options():
+    proxy_module = _load_proxy_module()
+    ACPProxy = proxy_module.ACPProxy
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/acp/sessions":
+            return httpx.Response(
+                200,
+                json={
+                    "session_id": "acp_picker_proxy_1",
+                    "config_options": [
+                        {
+                            "id": "model",
+                            "name": "Model",
+                            "category": "model",
+                            "type": "select",
+                            "currentValue": "zai/glm-4.7-flash",
+                            "options": [
+                                {"value": "zai/glm-4.7-flash", "name": "glm-4.7-flash"},
+                                {"value": "zai/glm-4.5-flash", "name": "glm-4.5-flash"},
+                            ],
+                        }
+                    ],
+                },
+            )
+        return httpx.Response(404, text="not found")
+
+    proxy = ACPProxy()
+    await proxy.http_client.aclose()
+    proxy.http_client = httpx.AsyncClient(base_url="http://test", transport=httpx.MockTransport(handler))
+
+    response = await proxy.new_session(cwd=".")
+
+    assert response.session_id == "acp_picker_proxy_1"
+    assert response.config_options is not None
+    assert len(response.config_options) == 1
+    model_option = response.config_options[0].root
+    assert model_option.id == "model"
+    assert model_option.current_value == "zai/glm-4.7-flash"
+
+    await proxy.http_client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_acp_proxy_set_config_option_updates_selector_state_only():
+    proxy_module = _load_proxy_module()
+    ACPProxy = proxy_module.ACPProxy
+
+    proxy = ACPProxy()
+    session_id = "acp_picker_proxy_2"
+    proxy._session_config_options[session_id] = [
+        {
+            "id": "model",
+            "name": "Model",
+            "category": "model",
+            "type": "select",
+            "currentValue": "zai/glm-4.7-flash",
+            "options": [
+                {"value": "zai/glm-4.7-flash", "name": "glm-4.7-flash"},
+                {"value": "zai/glm-4.5-flash", "name": "glm-4.5-flash"},
+            ],
+        }
+    ]
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == f"/acp/sessions/{session_id}/config-options":
+            payload = json.loads(request.content.decode("utf-8"))
+            assert payload == {"config_id": "model", "value": "zai/glm-4.5-flash"}
+            return httpx.Response(
+                200,
+                json={
+                    "config_options": [
+                        {
+                            "id": "model",
+                            "name": "Model",
+                            "category": "model",
+                            "type": "select",
+                            "currentValue": "zai/glm-4.5-flash",
+                            "options": [
+                                {"value": "zai/glm-4.7-flash", "name": "glm-4.7-flash"},
+                                {"value": "zai/glm-4.5-flash", "name": "glm-4.5-flash"},
+                            ],
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(404, text="not found")
+
+    await proxy.http_client.aclose()
+    proxy.http_client = httpx.AsyncClient(base_url="http://test", transport=httpx.MockTransport(handler))
+
+    response = await proxy.set_config_option(
+        config_id="model",
+        session_id=session_id,
+        value="zai/glm-4.5-flash",
+    )
+
+    assert response.config_options is not None
+    assert len(response.config_options) == 1
+    model_option = response.config_options[0].root
+    assert model_option.current_value == "zai/glm-4.5-flash"
 
     await proxy.http_client.aclose()
 

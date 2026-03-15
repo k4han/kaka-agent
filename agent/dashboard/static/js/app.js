@@ -97,9 +97,10 @@ function dashboard() {
         configForm: {
             telegramToken: '',
             discordToken: '',
-
             defaultModel: '',
+            modelCatalogText: '',
         },
+        modelOptions: [],
 
         // ── Lifecycle ──
         async init() {
@@ -129,6 +130,7 @@ function dashboard() {
                     this.loadBots(),
                     this.loadSchedules(),
                     this.loadConfig(),
+                    this.loadModelOptions(),
                 ]);
                 this.connectSSE();
             } else {
@@ -491,6 +493,66 @@ function dashboard() {
                 const discordToken = config?.bots?.discord?.token;
                 if (discordToken) this.configForm.discordToken = discordToken;
             } catch { /* ignore */ }
+        },
+
+        async loadModelOptions() {
+            try {
+                const [optionsRes, modelsRes] = await Promise.all([
+                    api('/api/config/models/options'),
+                    api('/api/config/models'),
+                ]);
+
+                const options = optionsRes?.options || [];
+                this.modelOptions = options
+                    .map(item => ({
+                        value: item?.value || '',
+                        name: item?.name || item?.model || item?.value || '',
+                    }))
+                    .filter(item => item.value);
+
+                if (!this.configForm.defaultModel && this.modelOptions.length > 0) {
+                    this.configForm.defaultModel = this.modelOptions[0].value;
+                }
+
+                const models = modelsRes?.models || [];
+                const values = models
+                    .map(item => {
+                        if (typeof item === 'string') return item;
+                        if (item && typeof item === 'object') {
+                            if (item.value) return item.value;
+                            if (item.provider && item.model) return `${item.provider}/${item.model}`;
+                        }
+                        return '';
+                    })
+                    .filter(Boolean);
+                this.configForm.modelCatalogText = values.join('\n');
+            } catch {
+                this.modelOptions = [];
+            }
+        },
+
+        async saveModelCatalog() {
+            const raw = this.configForm.modelCatalogText || '';
+            const lines = raw
+                .split('\n')
+                .map(line => line.trim())
+                .filter(Boolean);
+
+            if (lines.length === 0) {
+                this.toast('Danh sách model đang trống', 'error');
+                return;
+            }
+
+            const models = lines.map(value => ({ value, enabled: true }));
+
+            try {
+                const result = await api('/api/config/models', 'POST', { models });
+                this.toast(`Đã lưu ${result.count || models.length} model`, 'success');
+                this.addLog('Model catalog updated', 'success');
+                await this.loadModelOptions();
+            } catch (e) {
+                this.toast(`Không lưu được model catalog: ${e.message}`, 'error');
+            }
         },
 
         async saveConfigKey(key, value) {

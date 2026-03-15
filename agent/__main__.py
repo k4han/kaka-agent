@@ -15,12 +15,12 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 from agent.core.facade import AgentFacade
+from agent.dashboard.interface import DashboardInterface
 
 # Import interfaces
-# Import interfaces
-from agent.interfaces.api.interface import ApiInterface
 from agent.interfaces.acp.interface import ACPInterface
-from agent.dashboard.interface import DashboardInterface
+from agent.interfaces.api.interface import ApiInterface
+from agent.providers.factory import get_default_model_options
 from agent.runtime.interface_registry import InterfaceRegistry
 from agent.services.bot_manager import BotManager
 from agent.services.config_store import ConfigStore
@@ -129,6 +129,26 @@ async def run_agent():
     if not default_provider and isinstance(default_model, str) and "/" in default_model:
         default_provider = default_model.split("/", 1)[0]
 
+    raw_acp_model_options = (
+        config_store.get("acp.model_options")
+        or config_store.get("agent.model_options")
+        or []
+    )
+    configured_models = config_store.get("agent.models") or []
+    if isinstance(raw_acp_model_options, str):
+        acp_model_options = [
+            value.strip() for value in raw_acp_model_options.split(",") if value.strip()
+        ]
+    elif isinstance(raw_acp_model_options, list):
+        acp_model_options = raw_acp_model_options
+    else:
+        acp_model_options = []
+
+    if not acp_model_options:
+        acp_model_options = get_default_model_options(
+            configured_models=configured_models,
+        )
+
     if dashboard_enabled or acp_enabled:
         # 2.1 Start Shared API Server
         api_interface = ApiInterface(config_store=config_store)
@@ -151,7 +171,18 @@ async def run_agent():
                 model=default_model,
                 working_dir=str(working_dir)
             )
-            acp_interface = ACPInterface(facade=acp_facade, app=api_interface.app)
+            acp_interface = ACPInterface(
+                facade=acp_facade,
+                app=api_interface.app,
+                provider=default_provider,
+                model=default_model,
+                model_options=acp_model_options,
+                facade_factory=lambda provider, model, working_dir: AgentFacade(
+                    provider=provider,
+                    model=model,
+                    working_dir=working_dir,
+                ),
+            )
             await interface_registry.register("acp", acp_interface, auto_start=True)
 
     # 2.2 Bots

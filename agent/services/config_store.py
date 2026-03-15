@@ -18,11 +18,15 @@ logger = logging.getLogger(__name__)
 def _build_default_config() -> Dict[str, Any]:
     """Build DEFAULT_CONFIG from settings — no hardcoded defaults here."""
     from agent.config import settings
+    from agent.providers.factory import get_default_model_catalog
+
+    default_models = get_default_model_catalog(include_unconfigured=True)
 
     return {
         "agent": {
 
             "default_model": settings.default_model,
+            "models": default_models,
             "recursion_limit": settings.recursion_limit,
         },
         "bots": settings.bots.model_dump(),

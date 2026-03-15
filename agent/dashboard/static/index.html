@@ -485,12 +485,29 @@
                     <div class="form-row form-row-2">
                         <div class="form-group">
                             <label>Default Model</label>
-                            <input type="text" x-model="configForm.defaultModel"
-                                placeholder="provider/model (e.g. zai/glm-4.7-flash)">
+                            <select x-model="configForm.defaultModel">
+                                <option value="">-- Chọn model mặc định --</option>
+                                <template x-for="item in modelOptions" :key="item.value">
+                                    <option :value="item.value" x-text="item.name + ' (' + item.value + ')'">
+                                    </option>
+                                </template>
+                            </select>
                         </div>
                         <div class="form-group form-group-action">
                             <button class="btn btn-primary"
                                 @click="saveConfigKey('agent.default_model', configForm.defaultModel)">Save</button>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Model Catalog (mỗi dòng: provider/model)</label>
+                            <textarea x-model="configForm.modelCatalogText" rows="6"
+                                placeholder="zai/glm-4.7-flash&#10;zai/glm-4.5-flash&#10;openrouter/x-ai/grok-4.1-fast"></textarea>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group form-group-action">
+                            <button class="btn btn-secondary" @click="saveModelCatalog()">Save Model Catalog</button>
                         </div>
                     </div>
                 </div>

@@ -13,15 +13,16 @@ Architecture:
                                          AgentFacade (LangGraph core)
 """
 
-import asyncio
 import ast
+import asyncio
 import json
 import logging
 import uuid
 from collections.abc import Sequence
-from typing import Optional
+from copy import deepcopy
+from typing import Any, Callable, Optional
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from langchain_core.messages import AIMessage, ToolMessage
 from pydantic import BaseModel
@@ -128,6 +129,11 @@ class PromptRequest(BaseModel):
     text: str
 
 
+class SetConfigOptionRequest(BaseModel):
+    config_id: str
+    value: str
+
+
 # ── Interface ─────────────────────────────────────────────────────────────────
 
 class ACPInterface(BaseInterface):
@@ -142,16 +148,154 @@ class ACPInterface(BaseInterface):
     can show which IDE connections are active.
     """
 
-    def __init__(self, facade, app: FastAPI):
+    def __init__(
+        self,
+        facade,
+        app: FastAPI,
+        provider: Optional[str] = None,
+        model: Optional[str] = None,
+        model_options: Optional[list[str | dict]] = None,
+        facade_factory: Optional[Callable[..., Any]] = None,
+    ):
         """
         Args:
             facade: AgentFacade (or equivalent) — the agent core entry point.
             app: The shared FastAPI app instance to mount routes onto.
+            provider: Default provider used for ACP sessions.
+            model: Default model used for ACP sessions.
+            model_options: Optional model options shown to ACP clients.
+            facade_factory: Factory used to create per-session facades when model changes.
         """
         self._facade = facade
+        self._facade_factory = facade_factory
         self._app = app
         self._running = False
+        self._provider = provider
+        self._default_model = model
+        self._model_options = self._normalize_model_options(model_options)
+        self._working_dir = getattr(facade, "working_dir", ".")
         self._sessions: dict[str, dict] = {}  # session_id → {cwd, ...}
+        self._session_facades: dict[str, Any] = {}
+
+    @staticmethod
+    def _label_from_model_value(value: str) -> str:
+        if "/" in value:
+            return value.split("/", 1)[1]
+        return value
+
+    def _normalize_model_options(self, model_options: Optional[list[str | dict]]) -> list[dict]:
+        """Normalize configured model options to ACP ConfigOptionValue objects."""
+        normalized: list[dict] = []
+        seen: set[str] = set()
+
+        for item in model_options or []:
+            value = ""
+            name = ""
+            description = None
+
+            if isinstance(item, str):
+                value = item.strip()
+                name = self._label_from_model_value(value)
+            elif isinstance(item, dict):
+                raw_value = str(item.get("value") or "").strip()
+                if not raw_value:
+                    continue
+                value = raw_value
+                name = str(item.get("name") or "").strip() or self._label_from_model_value(value)
+                raw_description = item.get("description")
+                if raw_description is not None:
+                    description = str(raw_description)
+            else:
+                continue
+
+            if not value or value in seen:
+                continue
+
+            option = {"value": value, "name": name}
+            if description:
+                option["description"] = description
+            normalized.append(option)
+            seen.add(value)
+
+        fallback_model = (self._default_model or "").strip()
+        if fallback_model and fallback_model not in seen:
+            normalized.insert(
+                0,
+                {
+                    "value": fallback_model,
+                    "name": self._label_from_model_value(fallback_model),
+                    "description": "Default runtime model",
+                },
+            )
+            seen.add(fallback_model)
+
+        if not normalized:
+            normalized.append(
+                {
+                    "value": "default",
+                    "name": "Default",
+                    "description": "Default runtime model",
+                }
+            )
+
+        return normalized
+
+    def _build_model_config_option(self, current_value: str) -> dict:
+        return {
+            "id": "model",
+            "name": "Model",
+            "description": "Model selector placeholder for ACP IDE clients.",
+            "category": "model",
+            "type": "select",
+            "currentValue": current_value,
+            "options": deepcopy(self._model_options),
+        }
+
+    @staticmethod
+    def _derive_provider_from_model(model: str) -> Optional[str]:
+        if not model:
+            return None
+        if "/" in model:
+            return model.split("/", 1)[0]
+        return None
+
+    def _get_facade_for_session(self, session_id: str):
+        session = self._sessions.get(session_id)
+        if not session:
+            return self._facade
+
+        model = str(session.get("model") or "")
+        provider = session.get("provider")
+
+        should_use_default = (
+            model == str(self._default_model or "")
+            and provider == self._provider
+        )
+        if should_use_default or self._facade_factory is None:
+            return self._facade
+
+        existing = self._session_facades.get(session_id)
+        if existing is not None:
+            return existing
+
+        created = self._facade_factory(
+            provider=provider,
+            model=model,
+            working_dir=self._working_dir,
+        )
+        self._session_facades[session_id] = created
+        return created
+
+    def _update_session_model(self, session_id: str, value: str) -> dict:
+        session = self._sessions[session_id]
+        selected_model = value
+        selected_provider = self._derive_provider_from_model(selected_model) or session.get("provider")
+
+        session["model"] = selected_model
+        session["provider"] = selected_provider
+        self._session_facades.pop(session_id, None)
+
+        return self._build_model_config_option(selected_model)
 
     # ── BaseInterface contract ────────────────────────────────────────────────
 
@@ -192,9 +336,38 @@ class ACPInterface(BaseInterface):
         @self._app.post("/acp/sessions")
         async def create_session(req: NewSessionRequest):
             session_id = req.proxy_session_id or f"acp_{uuid.uuid4().hex[:10]}"
-            self._sessions[session_id] = {"cwd": req.cwd, "source": "acp"}
+            default_option = self._model_options[0]
+            current_model = self._default_model or default_option["value"]
+            self._sessions[session_id] = {
+                "cwd": req.cwd,
+                "source": "acp",
+                "provider": self._provider,
+                "model": current_model,
+            }
             logger.debug("ACP session created: %s  cwd=%s", session_id, req.cwd)
-            return {"session_id": session_id}
+            return {
+                "session_id": session_id,
+                "config_options": [self._build_model_config_option(current_model)],
+            }
+
+        @self._app.post("/acp/sessions/{session_id}/config-options")
+        async def set_config_option(session_id: str, req: SetConfigOptionRequest):
+            if session_id not in self._sessions:
+                raise HTTPException(status_code=404, detail="Session not found")
+
+            config_options = [self._build_model_config_option(self._sessions[session_id].get("model") or self._default_model or "default")]
+
+            if req.config_id == "model":
+                model_option = config_options[0]
+                allowed_values = {
+                    str(item.get("value"))
+                    for item in model_option.get("options") or []
+                    if isinstance(item, dict) and "value" in item
+                }
+                if req.value in allowed_values:
+                    config_options = [self._update_session_model(session_id, req.value)]
+
+            return {"config_options": config_options}
 
         @self._app.post("/acp/sessions/{session_id}/prompt")
         async def prompt(session_id: str, req: PromptRequest):
@@ -202,12 +375,13 @@ class ACPInterface(BaseInterface):
                 raise HTTPException(status_code=404, detail="Session not found")
 
             cwd = self._sessions[session_id]["cwd"]
+            session_facade = self._get_facade_for_session(session_id)
 
             async def generate():
                 sent_text_chunk = False
                 last_final_text = ""
                 try:
-                    async for event in self._facade.stream_chat(
+                    async for event in session_facade.stream_chat(
                         message=req.text,
                         thread_id=session_id,
                         cwd=cwd,
@@ -217,7 +391,7 @@ class ACPInterface(BaseInterface):
                             continue
 
                         last_msg = messages[-1]
-                        event_type, tools = self._facade.classify_stream_event(last_msg)
+                        event_type, tools = session_facade.classify_stream_event(last_msg)
 
                         text = ""
                         if isinstance(last_msg, AIMessage):
@@ -252,7 +426,7 @@ class ACPInterface(BaseInterface):
 
                     # Graceful degradation: always ensure at least one final text chunk.
                     if not sent_text_chunk:
-                        response = await self._facade.chat(
+                        response = await session_facade.chat(
                             message=req.text,
                             thread_id=session_id,
                             cwd=cwd,
@@ -273,6 +447,7 @@ class ACPInterface(BaseInterface):
         @self._app.delete("/acp/sessions/{session_id}")
         async def close_session(session_id: str):
             self._sessions.pop(session_id, None)
+            self._session_facades.pop(session_id, None)
             return {"deleted": session_id}
 
         @self._app.get("/acp/sessions")
