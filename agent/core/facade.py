@@ -93,13 +93,13 @@ class AgentFacade:
         return result["messages"][-1].content
 
     async def stream_chat(
-        self, message: str, thread_id: str, **metadata
+        self, message: str, thread_id: str, cwd: str, **metadata
     ) -> AsyncGenerator[dict, None]:
         """Stream response. Yield state dictionary qua từng node."""
         async for event in self.agent.astream(
             {
                 "messages": [HumanMessage(content=message)],
-                "working_dir": self.working_dir,
+                "working_dir": cwd,
             },
             config=self.get_runnable_config(thread_id, **metadata),
             stream_mode="values",

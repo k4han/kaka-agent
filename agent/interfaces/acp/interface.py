@@ -14,17 +14,84 @@ Architecture:
 """
 
 import asyncio
+import json
 import logging
 import uuid
+from collections.abc import Sequence
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
+from langchain_core.messages import AIMessage, ToolMessage
 from pydantic import BaseModel
 
 from agent.interfaces.base import BaseInterface
 
 logger = logging.getLogger(__name__)
+
+
+def _extract_text_content(content) -> str:
+    """Normalize LangChain message content into plain text."""
+    if isinstance(content, str):
+        return content
+
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict) and item.get("type") == "text":
+                text_value = item.get("text")
+                if isinstance(text_value, str):
+                    parts.append(text_value)
+        return "".join(parts)
+
+    return str(content or "")
+
+
+def _delta_text(previous_text: str, current_text: str) -> str:
+    """Return incremental text if current extends previous, else full current."""
+    if not current_text:
+        return ""
+    if current_text.startswith(previous_text):
+        return current_text[len(previous_text):]
+    return current_text
+
+
+def _safe_json_like(value):
+    """Normalize value for JSON transport without losing detail."""
+    if value is None:
+        return None
+    if isinstance(value, (str, int, float, bool, list, dict)):
+        return value
+    return str(value)
+
+
+def _extract_tool_calls(last_msg: AIMessage) -> list[dict]:
+    """Extract tool-call metadata from AIMessage for ACP structured updates."""
+    tool_calls = getattr(last_msg, "tool_calls", None) or []
+    details: list[dict] = []
+    for call in tool_calls:
+        if not isinstance(call, dict):
+            continue
+        details.append(
+            {
+                "id": str(call.get("id") or ""),
+                "name": str(call.get("name") or "tool"),
+                "args": _safe_json_like(call.get("args")),
+            }
+        )
+    return details
+
+
+def _extract_tool_result(last_msg: ToolMessage, tools: Sequence[str]) -> dict:
+    """Extract tool-result metadata from ToolMessage for ACP structured updates."""
+    tool_name = tools[0] if tools else (getattr(last_msg, "name", None) or "tool")
+    return {
+        "id": str(getattr(last_msg, "tool_call_id", "") or ""),
+        "name": str(tool_name),
+        "output": _safe_json_like(_extract_text_content(getattr(last_msg, "content", ""))),
+    }
 
 
 # ── Request / Response schemas ────────────────────────────────────────────────
@@ -112,19 +179,65 @@ class ACPInterface(BaseInterface):
                 raise HTTPException(status_code=404, detail="Session not found")
 
             cwd = self._sessions[session_id]["cwd"]
-
+            print("[debug] cwd", cwd)
             async def generate():
+                sent_text_chunk = False
+                last_final_text = ""
                 try:
-                    import json
-                    # Call facade synchronously (async) to get full response
-                    response = await self._facade.chat(
+                    async for event in self._facade.stream_chat(
                         message=req.text,
                         thread_id=session_id,
                         cwd=cwd,
-                    )
-                    # Send entire response as one JSON-encoded chunk to preserve newlines out of bounds for SSE
-                    chunk_data = json.dumps({"text": response})
-                    yield f"data: {chunk_data}\n\n"
+                    ):
+                        messages = event.get("messages") if isinstance(event, dict) else None
+                        if not messages:
+                            continue
+
+                        last_msg = messages[-1]
+                        event_type, tools = self._facade.classify_stream_event(last_msg)
+
+                        text = ""
+                        if isinstance(last_msg, AIMessage):
+                            full_text = _extract_text_content(last_msg.content)
+                            if event_type == "final":
+                                text = _delta_text(last_final_text, full_text)
+                                last_final_text = full_text
+                        elif isinstance(last_msg, ToolMessage):
+                            tool_name = tools[0] if tools else "tool"
+                            text = f"\n[{event_type}] {tool_name}\n"
+
+                        if not text and event_type == "tool_call":
+                            tool_label = ", ".join(tools) if tools else "tool"
+                            text = f"\n[tool_call] {tool_label}\n"
+
+                        if not text:
+                            continue
+
+                        sent_text_chunk = True
+                        tool_calls = _extract_tool_calls(last_msg) if isinstance(last_msg, AIMessage) and event_type == "tool_call" else []
+                        tool_result = _extract_tool_result(last_msg, tools) if isinstance(last_msg, ToolMessage) and event_type == "tool_result" else None
+                        chunk_data = json.dumps(
+                            {
+                                "text": text,
+                                "event_type": event_type,
+                                "tools": tools,
+                                "tool_calls": tool_calls,
+                                "tool_result": tool_result,
+                            }
+                        )
+                        yield f"data: {chunk_data}\n\n"
+
+                    # Graceful degradation: always ensure at least one final text chunk.
+                    if not sent_text_chunk:
+                        response = await self._facade.chat(
+                            message=req.text,
+                            thread_id=session_id,
+                            cwd=cwd,
+                        )
+                        chunk_data = json.dumps(
+                            {"text": response, "event_type": "final", "tools": []}
+                        )
+                        yield f"data: {chunk_data}\n\n"
                 except Exception as e:
                     logger.error("ACP prompt error [%s]: %s", session_id, e)
                     error_json = json.dumps({"text": f"Error: {e}"})
