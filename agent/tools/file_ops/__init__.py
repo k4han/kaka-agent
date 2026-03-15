@@ -10,6 +10,8 @@ This package provides file management tools including:
 
 from langchain_core.tools import StructuredTool
 
+from agent.core.runtime_context import get_current_working_dir
+
 from .delete_ops import (
     DeleteDirectoryInput,
     DeleteFileInput,
@@ -56,6 +58,41 @@ class FileToolkit:
         """
         self.working_dir = working_dir
 
+    def _resolve_working_dir(self, config=None) -> str:
+        """Resolve working dir from tool config, fallback to toolkit default."""
+        runtime_working_dir = get_current_working_dir()
+        if runtime_working_dir:
+            return runtime_working_dir
+        configurable = (config or {}).get("configurable", {})
+        return configurable.get("working_dir", self.working_dir)
+
+    def _read(self, config=None, **kwargs):
+        return read_file(self._resolve_working_dir(config), **kwargs)
+
+    def _write(self, config=None, **kwargs):
+        return write_file(self._resolve_working_dir(config), **kwargs)
+
+    def _edit(self, config=None, **kwargs):
+        return edit_file(self._resolve_working_dir(config), **kwargs)
+
+    def _patch(self, config=None, **kwargs):
+        return patch_file(self._resolve_working_dir(config), **kwargs)
+
+    def _delete_file(self, config=None, **kwargs):
+        return delete_file(self._resolve_working_dir(config), **kwargs)
+
+    def _list_directory(self, config=None, **kwargs):
+        return list_directory(self._resolve_working_dir(config), **kwargs)
+
+    def _glob_files(self, config=None, **kwargs):
+        return glob_files(self._resolve_working_dir(config), **kwargs)
+
+    def _get_tree_structure(self, config=None, **kwargs):
+        return get_tree_structure(self._resolve_working_dir(config), **kwargs)
+
+    def _grep_search(self, config=None, **kwargs):
+        return grep_search(self._resolve_working_dir(config), **kwargs)
+
     def get_tools(self) -> list[StructuredTool]:
         """
         Return list of tools for use with LangChain.
@@ -65,31 +102,31 @@ class FileToolkit:
         """
         return [
             StructuredTool.from_function(
-                func=lambda **kwargs: read_file(self.working_dir, **kwargs),
+                func=self._read,
                 name="read",
                 description="Read the contents of a file",
                 args_schema=ReadFileInput,
             ),
             StructuredTool.from_function(
-                func=lambda **kwargs: write_file(self.working_dir, **kwargs),
+                func=self._write,
                 name="write",
                 description="Write content to a file. Creates parent directories if needed.",
                 args_schema=WriteFileInput,
             ),
             StructuredTool.from_function(
-                func=lambda **kwargs: edit_file(self.working_dir, **kwargs),
+                func=self._edit,
                 name="edit",
                 description=f"Edit a file by finding and replacing exact content. More robust than patch - uses content matching instead of line numbers. Working directory: {self.working_dir}",
                 args_schema=EditInput,
             ),
             StructuredTool.from_function(
-                func=lambda **kwargs: patch_file(self.working_dir, **kwargs),
+                func=self._patch,
                 name="patch",
                 description="Patch a file by replacing specific lines with new code",
                 args_schema=PatchFileInput,
             ),
             StructuredTool.from_function(
-                func=lambda **kwargs: delete_file(self.working_dir, **kwargs),
+                func=self._delete_file,
                 name="delete_file",
                 description="Delete a file",
                 args_schema=DeleteFileInput,
@@ -107,25 +144,25 @@ class FileToolkit:
             #     args_schema=RenameFileInput,
             # ),
             StructuredTool.from_function(
-                func=lambda **kwargs: list_directory(self.working_dir, **kwargs),
+                func=self._list_directory,
                 name="ls",
                 description="List files and directories",
                 args_schema=ListDirectoryInput,
             ),
             StructuredTool.from_function(
-                func=lambda **kwargs: glob_files(self.working_dir, **kwargs),
+                func=self._glob_files,
                 name="glob",
                 description="Find files and directories matching a glob pattern (e.g. '**/*.py')",
                 args_schema=GlobInput,
             ),
             StructuredTool.from_function(
-                func=lambda **kwargs: get_tree_structure(self.working_dir, **kwargs),
+                func=self._get_tree_structure,
                 name="get_tree_structure",
                 description="Get the directory tree structure",
                 args_schema=TreeInput,
             ),
             StructuredTool.from_function(
-                func=lambda **kwargs: grep_search(self.working_dir, **kwargs),
+                func=self._grep_search,
                 name="grep",
                 description="Search for a string or regex pattern across files",
                 args_schema=GrepInput,

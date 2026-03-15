@@ -2,6 +2,7 @@ from typing import Any, Dict, List
 
 from langchain_core.tools import StructuredTool
 
+from agent.core.runtime_context import get_current_working_dir
 from agent.services.registry import ServiceRegistry
 
 from .manager import TerminalSessionManager
@@ -35,6 +36,14 @@ class BashToolkit:
         """
         self.working_dir = working_dir
 
+    def _resolve_working_dir(self, config=None) -> str:
+        """Resolve working dir from tool config, fallback to toolkit default."""
+        runtime_working_dir = get_current_working_dir()
+        if runtime_working_dir:
+            return runtime_working_dir
+        configurable = (config or {}).get("configurable", {})
+        return configurable.get("working_dir", self.working_dir)
+
     @property
     def _session_manager(self) -> TerminalSessionManager:
         return ServiceRegistry.get(TerminalSessionManager)
@@ -45,6 +54,7 @@ class BashToolkit:
         command: str,
         timeout: float = 5.0,
         wait_for_output: bool = True,
+        config=None,
     ) -> Dict[str, Any]:
         """
         Execute command in terminal session.
@@ -58,8 +68,9 @@ class BashToolkit:
         Returns:
             Dict containing output, stderr and status
         """
+        resolved_working_dir = self._resolve_working_dir(config)
         return self._session_manager.execute_command(
-            session_id, command, timeout, wait_for_output, self.working_dir
+            session_id, command, timeout, wait_for_output, resolved_working_dir
         )
 
     def _get_session_output(

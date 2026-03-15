@@ -10,8 +10,10 @@ from pathlib import Path
 from typing import List, Optional
 
 from langchain_core.tools import StructuredTool
+from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field
 
+from agent.core.runtime_context import get_current_working_dir
 from agent.utils.sandbox import (
     ExecutionErrorCode,
     ExecutionResult,
@@ -182,6 +184,15 @@ class CodeExecutionToolkit:
         self.working_dir = str(Path(working_dir).resolve())
         self.max_memory_mb = max_memory_mb
 
+    def _resolve_working_dir(self, config: Optional[RunnableConfig]) -> str:
+        """Resolve working dir from tool config, fallback to toolkit default."""
+        runtime_working_dir = get_current_working_dir()
+        if runtime_working_dir:
+            return str(Path(runtime_working_dir).resolve())
+        configurable = (config or {}).get("configurable", {})
+        configured_dir = configurable.get("working_dir")
+        return str(Path(configured_dir).resolve()) if configured_dir else self.working_dir
+
     def _install_packages(self, packages: List[str]) -> Optional[str]:
         """Install packages before running code.
 
@@ -224,6 +235,7 @@ class CodeExecutionToolkit:
         code: str,
         packages: List[str] = None,
         timeout: int = DEFAULT_TIMEOUT,
+        config: Optional[RunnableConfig] = None,
     ) -> str:
         """Execute Python code in subprocess with resource limits.
 
@@ -235,6 +247,8 @@ class CodeExecutionToolkit:
         Returns:
             Formatted string containing exit code, stdout, stderr.
         """
+        resolved_working_dir = self._resolve_working_dir(config)
+
         # Install packages if requested
         if packages:
             install_error = self._install_packages(packages)
@@ -258,7 +272,7 @@ class CodeExecutionToolkit:
             tmp_file = tempfile.NamedTemporaryFile(
                 mode="w",
                 suffix=".py",
-                dir=self.working_dir,
+                dir=resolved_working_dir,
                 delete=False,
                 encoding="utf-8",
             )
@@ -275,7 +289,7 @@ class CodeExecutionToolkit:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
-                cwd=self.working_dir,
+                cwd=resolved_working_dir,
                 encoding="utf-8",
                 errors="replace",
                 env=safe_env,

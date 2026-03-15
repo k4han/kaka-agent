@@ -72,59 +72,111 @@ class AgentFacade:
             graph_builder=graph_builder,
         )
 
-    def get_runnable_config(self, thread_id: str, **metadata) -> dict:
-        """Đóng gói config cho Langchain"""
+    def get_runnable_config(
+        self,
+        thread_id: str,
+        working_dir: Optional[str] = None,
+        **metadata,
+    ) -> dict:
+        """Đóng gói config cho Langchain."""
+        resolved_working_dir = working_dir or self.working_dir
         return {
-            "configurable": {"thread_id": thread_id, **metadata},
+            "configurable": {
+                "thread_id": thread_id,
+                "working_dir": resolved_working_dir,
+                **metadata,
+            },
             "recursion_limit": settings.recursion_limit,
         }
 
     # ── Chat / Stream ────────────────────────────────────────
 
-    async def chat(self, message: str, thread_id: str, **metadata) -> str:
+    async def chat(
+        self,
+        message: str,
+        thread_id: str,
+        cwd: Optional[str] = None,
+        **metadata,
+    ) -> str:
         """Gửi message tới LLM và nhận câu trả lời dạng text."""
+        resolved_cwd = cwd or self.working_dir
         result = await self.agent.ainvoke(
             {
                 "messages": [HumanMessage(content=message)],
-                "working_dir": self.working_dir,
+                "working_dir": resolved_cwd,
             },
-            config=self.get_runnable_config(thread_id, **metadata),
+            config=self.get_runnable_config(
+                thread_id,
+                working_dir=resolved_cwd,
+                **metadata,
+            ),
         )
         return result["messages"][-1].content
 
     async def stream_chat(
-        self, message: str, thread_id: str, cwd: str, **metadata
+        self,
+        message: str,
+        thread_id: str,
+        cwd: Optional[str] = None,
+        **metadata,
     ) -> AsyncGenerator[dict, None]:
         """Stream response. Yield state dictionary qua từng node."""
+        resolved_cwd = cwd or self.working_dir
         async for event in self.agent.astream(
             {
                 "messages": [HumanMessage(content=message)],
-                "working_dir": cwd,
+                "working_dir": resolved_cwd,
             },
-            config=self.get_runnable_config(thread_id, **metadata),
+            config=self.get_runnable_config(
+                thread_id,
+                working_dir=resolved_cwd,
+                **metadata,
+            ),
             stream_mode="values",
         ):
             yield event
 
-    def chat_sync(self, message: str, thread_id: str, **metadata) -> str:
+    def chat_sync(
+        self,
+        message: str,
+        thread_id: str,
+        cwd: Optional[str] = None,
+        **metadata,
+    ) -> str:
         """Sync ver của chat()."""
+        resolved_cwd = cwd or self.working_dir
         result = self.agent.invoke(
             {
                 "messages": [HumanMessage(content=message)],
-                "working_dir": self.working_dir,
+                "working_dir": resolved_cwd,
             },
-            config=self.get_runnable_config(thread_id, **metadata),
+            config=self.get_runnable_config(
+                thread_id,
+                working_dir=resolved_cwd,
+                **metadata,
+            ),
         )
         return result["messages"][-1].content
 
-    def stream_chat_sync(self, message: str, thread_id: str, **metadata):
+    def stream_chat_sync(
+        self,
+        message: str,
+        thread_id: str,
+        cwd: Optional[str] = None,
+        **metadata,
+    ):
         """Sync ver của stream_chat()."""
+        resolved_cwd = cwd or self.working_dir
         for event in self.agent.stream(
             {
                 "messages": [HumanMessage(content=message)],
-                "working_dir": self.working_dir,
+                "working_dir": resolved_cwd,
             },
-            config=self.get_runnable_config(thread_id, **metadata),
+            config=self.get_runnable_config(
+                thread_id,
+                working_dir=resolved_cwd,
+                **metadata,
+            ),
             stream_mode="values",
         ):
             yield event

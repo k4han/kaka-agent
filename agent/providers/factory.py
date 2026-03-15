@@ -99,7 +99,7 @@ def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
             "base_url": "https://opencode.ai/zen/v1",
         },
         "nvidia": {
-            "default_model": "minimaxai/minimax-m2.1",
+            "default_model": "",
             "api_key": settings.nvidia_api_key,
             "base_url": "https://integrate.api.nvidia.com/v1",
         },
