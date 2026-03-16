@@ -25,6 +25,7 @@ def setup_dashboard_routes(
     model: Optional[str] = None,
     working_dir: Optional[str] = None,
     chat_facade=None,
+    interface_profile: Optional[dict] = None,
 ) -> None:
     """Setup dashboard routes and static files on an existing FastAPI app.
 
@@ -78,7 +79,7 @@ def setup_dashboard_routes(
 
     # Configure bot routes with app context
     bots.configure(provider=provider, model=model, working_dir=working_dir)
-    chat.configure(chat_facade)
+    chat.configure(chat_facade, interface_profile=interface_profile)
 
     app.include_router(auth.router, prefix="/api/auth")
     app.include_router(config.router, prefix="/api/config", dependencies=[Depends(require_auth)])

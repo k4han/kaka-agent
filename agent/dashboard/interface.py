@@ -23,6 +23,7 @@ class DashboardInterface(BaseInterface):
         model: Optional[str] = None,
         working_dir: Optional[str] = None,
         facade: Optional[AgentFacade] = None,
+        interface_profile: Optional[dict] = None,
     ):
         """
         Args:
@@ -40,6 +41,7 @@ class DashboardInterface(BaseInterface):
             model=self.model,
             working_dir=self.working_dir,
         )
+        self.interface_profile = interface_profile
 
         # Mount dashboard routes and static files onto the shared app
         from agent.dashboard.app import setup_dashboard_routes
@@ -49,6 +51,7 @@ class DashboardInterface(BaseInterface):
             model=self.model,
             working_dir=self.working_dir,
             chat_facade=self.chat_facade,
+            interface_profile=self.interface_profile,
         )
 
         self._running = False

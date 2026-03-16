@@ -14,12 +14,14 @@ from ..schemas import ChatMessageRequest
 router = APIRouter(tags=["chat"])
 
 _facade = None
+_interface_profile = None
 
 
-def configure(facade) -> None:
+def configure(facade, interface_profile: dict | None = None) -> None:
     """Configure shared facade instance for dashboard chat."""
-    global _facade
+    global _facade, _interface_profile
     _facade = facade
+    _interface_profile = interface_profile
 
 
 def _require_facade():
@@ -204,6 +206,7 @@ async def stream_chat_message(
             async for event in facade.stream_chat(
                 message=message_text,
                 thread_id=canonical,
+                interface_profile=_interface_profile,
             ):
                 if not isinstance(event, dict):
                     continue
@@ -250,6 +253,7 @@ async def stream_chat_message(
                 response = await facade.chat(
                     message=message_text,
                     thread_id=canonical,
+                    interface_profile=_interface_profile,
                 )
                 yield f"data: {json.dumps({'text': response, 'event_type': 'final', 'tools': [], 'tool_calls': [], 'tool_result': None})}\n\n"
 

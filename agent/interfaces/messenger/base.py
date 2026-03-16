@@ -6,6 +6,7 @@ from typing import AsyncGenerator, Optional
 
 from agent.config import settings
 from agent.core.facade import AgentFacade
+from agent.core.runtime_context import InterfaceProfile
 from agent.interfaces.base import BaseInterface
 
 logger = logging.getLogger(__name__)
@@ -36,6 +37,7 @@ class BaseMessengerBot(BaseInterface):
         config_store=None,
         secret_store=None,
         facade: Optional[AgentFacade] = None,
+        interface_profile: Optional[dict] = None,
     ):
         """Initialize BaseMessengerBot.
 
@@ -87,6 +89,7 @@ class BaseMessengerBot(BaseInterface):
             working_dir=self.working_dir,
         )
 
+        self.interface_profile = interface_profile
         self._running: bool = False
 
     @property
@@ -130,6 +133,7 @@ class BaseMessengerBot(BaseInterface):
                 thread_id=user_id,
                 provider=self.provider,
                 model=self.model,
+                interface_profile=self.interface_profile,
                 **metadata,
             )
 
@@ -161,6 +165,7 @@ class BaseMessengerBot(BaseInterface):
             thread_id=user_id,
             provider=self.provider,
             model=self.model,
+            interface_profile=self.interface_profile,
             **metadata,
         ):
             yield event
