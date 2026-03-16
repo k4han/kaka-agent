@@ -112,15 +112,15 @@ class TaskToolkit:
 
         for tk in toolkits:
             if tk == "web":
-                from agent.tools.web import WebToolkit
+                from agent.tools.web_tools import WebToolkit
 
                 resolved.extend(WebToolkit().get_tools())
             elif tk == "file":
-                from agent.tools.file import FileToolkit
+                from agent.tools.file_ops import FileToolkit
 
                 resolved.extend(FileToolkit(working_dir=root_dir).get_tools())
             elif tk == "bash":
-                from agent.tools.bash import BashToolkit
+                from agent.tools.bash_tools import BashToolkit
 
                 resolved.extend(BashToolkit(working_dir=root_dir).get_tools())
             elif tk == "code":
@@ -132,7 +132,7 @@ class TaskToolkit:
 
                 resolved.extend(GmailToolkit().get_tools())
             elif tk == "internet_search": # Mapping for old config style if needed, or alias
-                 from agent.tools.web import WebToolkit
+                 from agent.tools.web_tools import WebToolkit
                  resolved.extend(WebToolkit().get_tools())
 
         return resolved

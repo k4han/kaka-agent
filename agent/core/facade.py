@@ -116,6 +116,7 @@ class AgentFacade:
         working_dir: Optional[str] = None,
         provider: Optional[str] = None,
         model: Optional[str] = None,
+        interface_profile: Optional[dict] = None,
     ) -> AgentRuntimeContext:
         """Build runtime context passed to LangGraph nodes."""
         resolved_working_dir = working_dir or self.working_dir
@@ -123,11 +124,19 @@ class AgentFacade:
             provider=provider,
             model=model,
         )
-        return {
+        context: AgentRuntimeContext = {
             "working_dir": resolved_working_dir,
             "provider": resolved_provider,
             "model": resolved_model,
         }
+        if interface_profile:
+            if "interface_type" in interface_profile:
+                context["interface_type"] = interface_profile["interface_type"]
+            if "active_tools" in interface_profile:
+                context["active_tools"] = interface_profile["active_tools"]
+            if "system_prompt_override" in interface_profile:
+                context["system_prompt_override"] = interface_profile["system_prompt_override"]
+        return context
 
     # ── Chat / Stream ────────────────────────────────────────
 
@@ -138,6 +147,7 @@ class AgentFacade:
         cwd: Optional[str] = None,
         provider: Optional[str] = None,
         model: Optional[str] = None,
+        interface_profile: Optional[dict] = None,
         **metadata,
     ) -> str:
         """Gửi message tới LLM và nhận câu trả lời dạng text."""
@@ -158,6 +168,7 @@ class AgentFacade:
                 resolved_cwd,
                 provider=provider,
                 model=model,
+                interface_profile=interface_profile,
             ),
         )
         return result["messages"][-1].content
@@ -169,6 +180,7 @@ class AgentFacade:
         cwd: Optional[str] = None,
         provider: Optional[str] = None,
         model: Optional[str] = None,
+        interface_profile: Optional[dict] = None,
         **metadata,
     ) -> AsyncGenerator[dict, None]:
         """Stream response. Yield state dictionary qua từng node."""
@@ -189,6 +201,7 @@ class AgentFacade:
                 resolved_cwd,
                 provider=provider,
                 model=model,
+                interface_profile=interface_profile,
             ),
             stream_mode="values",
         ):
@@ -201,6 +214,7 @@ class AgentFacade:
         cwd: Optional[str] = None,
         provider: Optional[str] = None,
         model: Optional[str] = None,
+        interface_profile: Optional[dict] = None,
         **metadata,
     ) -> AsyncGenerator[dict, None]:
         """Stream response for ACP with both graph state and token chunks."""
@@ -221,6 +235,7 @@ class AgentFacade:
                 resolved_cwd,
                 provider=provider,
                 model=model,
+                interface_profile=interface_profile,
             ),
             stream_mode=["values", "messages"],
         ):
@@ -233,6 +248,7 @@ class AgentFacade:
         cwd: Optional[str] = None,
         provider: Optional[str] = None,
         model: Optional[str] = None,
+        interface_profile: Optional[dict] = None,
         **metadata,
     ) -> str:
         """Sync ver của chat()."""
@@ -253,6 +269,7 @@ class AgentFacade:
                 resolved_cwd,
                 provider=provider,
                 model=model,
+                interface_profile=interface_profile,
             ),
         )
         return result["messages"][-1].content
@@ -264,6 +281,7 @@ class AgentFacade:
         cwd: Optional[str] = None,
         provider: Optional[str] = None,
         model: Optional[str] = None,
+        interface_profile: Optional[dict] = None,
         **metadata,
     ):
         """Sync ver của stream_chat()."""
@@ -284,6 +302,7 @@ class AgentFacade:
                 resolved_cwd,
                 provider=provider,
                 model=model,
+                interface_profile=interface_profile,
             ),
             stream_mode="values",
         ):
@@ -328,16 +347,23 @@ class AgentFacade:
 
     # ── Scheduled Task Execution ─────────────────────────────
 
-    async def run_task_isolated(self, task: str, thread_id: str, **metadata) -> str:
+    async def run_task_isolated(
+        self,
+        task: str,
+        thread_id: str,
+        interface_profile: Optional[dict] = None,
+        **metadata,
+    ) -> str:
         """Chạy một task độc lập (ví dụ: từ scheduler) và trả về text response.
 
         Args:
             task: Câu lệnh/prompt của task.
             thread_id: ID của thread để chạy task (thường dùng thread_id riêng để isolate history).
+            interface_profile: Optional interface profile to filter tools and override system prompt.
             **metadata: Additional metadata truyền vào config.
         """
         logger.info("Running isolated task for thread %s", thread_id)
-        return await self.chat(task, thread_id=thread_id, **metadata)
+        return await self.chat(task, thread_id=thread_id, interface_profile=interface_profile, **metadata)
 
     async def inject_exchange(
         self,
