@@ -1,5 +1,6 @@
 """Built-in provider specifications — static definitions used by dashboard and runtime."""
 
+from importlib import import_module
 from typing import Any
 
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -97,6 +98,11 @@ def get_builtin_provider_specs() -> dict[str, dict[str, Any]]:
                 "deepseek-ai/deepseek-v3.2",
             ],
             "base_url": "https://integrate.api.nvidia.com/v1",
+            "factory": lambda m, c: import_module("langchain_nvidia_ai_endpoints").ChatNVIDIA(
+                model=m,
+                api_key=c.get("api_key"),
+                base_url=c.get("base_url"),
+            ),
         },
     }
 

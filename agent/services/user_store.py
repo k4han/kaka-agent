@@ -1,6 +1,5 @@
 """User Store — Manages users table in SQLite.
 
-Shared DB file with SecretStore (secrets.db).
 Each user has a unique UUID, referenced by:
 - AuthService (login/password)
 - PairingService (channel ↔ user linking)
@@ -71,7 +70,7 @@ class User:
 
 
 class UserStore:
-    """Manages users table in SQLite — shared DB with SecretStore."""
+    """Manages users table in SQLite."""
 
     def __init__(self, db_path: Optional[str] = None):
         self.db_path = db_path or settings.secret_store_sqlite_path
@@ -253,10 +252,10 @@ class UserStore:
 
     # ── Bootstrap ────────────────────────────────────────────
 
-    def ensure_admin(self, secret_store=None) -> None:
+    def ensure_admin(self, config_store=None) -> None:
         """Create default admin user if no admin exists.
 
-        If SecretStore has old auth.password_hash → migrate to users table.
+        If ConfigStore has old auth.password_hash → migrate to users table.
         """
         # Check if admin already exists
         with sqlite3.connect(self.db_path) as conn:
@@ -266,14 +265,14 @@ class UserStore:
             if cursor.fetchone()[0] > 0:
                 return  # Admin already exists
 
-        # Try migrate from SecretStore (old password)
+        # Try migrate from ConfigStore (old password migrated from legacy SecretStore)
         migrated = False
-        if secret_store:
-            old_hash = secret_store.get("auth.password_hash")
+        if config_store:
+            old_hash = config_store.get("auth.password_hash")
             if old_hash:
                 now = time.time()
                 user_id = str(uuid.uuid4())
-                first_login = secret_store.get("auth.first_login", True)
+                first_login = config_store.get("auth.first_login", True)
                 try:
                     with sqlite3.connect(self.db_path) as conn:
                         conn.execute(
@@ -285,10 +284,10 @@ class UserStore:
                         )
                         conn.commit()
 
-                    # Remove old auth from SecretStore
-                    secret_store.delete("auth.password_hash")
-                    secret_store.delete("auth.first_login")
-                    logger.info("Migrated admin user from SecretStore")
+                    # Remove old auth keys from ConfigStore
+                    config_store.delete("auth.password_hash")
+                    config_store.delete("auth.first_login")
+                    logger.info("Migrated admin user from legacy config")
                     migrated = True
                 except sqlite3.IntegrityError:
                     pass  # username "admin" already exists

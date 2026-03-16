@@ -11,13 +11,11 @@ ACP_PROFILE = InterfaceProfile(
 TELEGRAM_PROFILE = InterfaceProfile(
     interface_type="telegram",
     active_tools=[
-        "web_search",
-        "web_fetch",
-        "schedule_add",
-        "schedule_list",
-        "schedule_remove",
-        "gmail_read",
-        "gmail_send",
+        "websearch",
+        "webfetch",
+        "create_schedule",
+        "list_schedules",
+        "cancel_schedule",
     ],
     system_prompt_override=None,  # Will be set per deployment
 )
@@ -25,9 +23,9 @@ TELEGRAM_PROFILE = InterfaceProfile(
 DISCORD_PROFILE = InterfaceProfile(
     interface_type="discord",
     active_tools=[
-        "web_search",
-        "web_fetch",
-        "code_execute",
+        "websearch",
+        "webfetch",
+        "python_execute",
     ],
     system_prompt_override=None,
 )

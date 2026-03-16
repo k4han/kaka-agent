@@ -117,8 +117,7 @@ class BotManager:
         """Register a bot by name. Auto-resolves token and factory.
 
         Token resolution order:
-            1. secret_store (SQL)
-            2. config_store (YAML fallback)
+            1. config_store (unified SQLite)
 
         Args:
             name: Bot name (e.g., 'telegram', 'discord')
@@ -131,18 +130,10 @@ class BotManager:
         if self._registry.is_registered(name):
             return  # Already registered
 
-        # Resolve token: secret_store (SQL) → config_store (YAML)
+        # Resolve token from ConfigStore
         token = ""
         if self._config_store:
-            from agent.services.provider import services
-            from agent.services.secret_store import SecretStore
-            try:
-                secret_store = services.get(SecretStore)
-                token = secret_store.get(f"bots.{name}.token", "")
-            except Exception:
-                pass
-            if not token:
-                token = self._config_store.get(f"bots.{name}.token", "")
+            token = self._config_store.get(f"bots.{name}.token", "")
 
         if not token:
             raise ValueError(f"No token configured for bot '{name}'")

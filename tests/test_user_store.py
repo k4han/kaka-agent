@@ -91,26 +91,25 @@ def test_change_password(user_store):
     assert user_store.verify_password("user2", "newpass123") is not None
 
 
-def test_ensure_admin_migration(user_store):
-    """Test migration from SecretStore auth params."""
-    from agent.services.secret_store import SecretStore
+def test_ensure_admin_migration(user_store, tmp_path):
+    """Test migration from ConfigStore auth params."""
+    from agent.services.config_store import ConfigStore
 
-    # simulate secret store
-    s = SecretStore(db_path=user_store.db_path)
+    cs = ConfigStore(db_path=str(tmp_path / "config.db"))
     import bcrypt
-    s.set("auth.password_hash", bcrypt.hashpw(b"migratedadmin", bcrypt.gensalt()).decode())
-    s.set("auth.first_login", False)
+    cs.set("auth.password_hash", bcrypt.hashpw(b"migratedadmin", bcrypt.gensalt()).decode())
+    cs.set("auth.first_login", False)
 
-    user_store.ensure_admin(secret_store=s)
+    user_store.ensure_admin(config_store=cs)
 
     # Should get admin user
     admin = user_store.get_by_username("admin")
     assert admin is not None
     assert admin.must_change_password is False
 
-    # SecretStore keys should be deleted
-    assert s.get("auth.password_hash") is None
-    assert s.get("auth.first_login") is None
+    # ConfigStore keys should be deleted
+    assert cs.get("auth.password_hash") is None
+    assert cs.get("auth.first_login") is None
 
     # verifies migrated password
     assert user_store.verify_password("admin", "migratedadmin") is not None

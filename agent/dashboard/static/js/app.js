@@ -99,7 +99,22 @@ function dashboard() {
         configForm: {
             telegramToken: '',
             discordToken: '',
+            telegramEnabled: false,
+            discordEnabled: false,
             defaultModel: '',
+            workingDir: '',
+            recursionLimit: 100,
+            telegramTrimEnabled: true,
+            telegramTrimMaxTokens: 48000,
+            telegramTrimStrategy: 'last',
+            discordTrimEnabled: true,
+            discordTrimMaxTokens: 48000,
+            discordTrimStrategy: 'last',
+            dashboardHost: 'localhost',
+            dashboardPort: 8000,
+            acpEnabled: true,
+            schedulerTimezone: 'Asia/Ho_Chi_Minh',
+            schedulerMaxJobs: 20,
         },
         providers: [],
         builtinProviders: [],
@@ -419,6 +434,18 @@ function dashboard() {
             }
         },
 
+        async toggleBotEnabled(name, enabled) {
+            try {
+                await api('/api/config', 'POST', { key: `bots.${name}.enabled`, value: enabled });
+                this.toast(`${name} ${enabled ? 'enabled' : 'disabled'}`, 'success');
+                if (name === 'telegram') this.configForm.telegramEnabled = enabled;
+                if (name === 'discord') this.configForm.discordEnabled = enabled;
+                await this.loadBots();
+            } catch (e) {
+                this.toast(`Failed to toggle ${name}: ${e.message}`, 'error');
+            }
+        },
+
         // ── Schedule Management ──
         async loadSchedules() {
             try {
@@ -512,15 +539,40 @@ function dashboard() {
         async loadConfig() {
             try {
                 const config = await api('/api/config');
+
                 const model = config?.agent?.default_model;
                 if (model) this.configForm.defaultModel = model;
 
-                // Load bot tokens
+                if (config?.agent?.working_dir) this.configForm.workingDir = config.agent.working_dir;
+                if (config?.agent?.recursion_limit != null) this.configForm.recursionLimit = config.agent.recursion_limit;
+
                 const telegramToken = config?.bots?.telegram?.token;
                 if (telegramToken) this.configForm.telegramToken = telegramToken;
+                this.configForm.telegramEnabled = config?.bots?.telegram?.enabled === true;
+
+                const tgTrim = config?.bots?.telegram?.trim;
+                if (tgTrim) {
+                    this.configForm.telegramTrimEnabled = tgTrim.enabled !== false;
+                    if (tgTrim.max_tokens != null) this.configForm.telegramTrimMaxTokens = tgTrim.max_tokens;
+                    if (tgTrim.strategy) this.configForm.telegramTrimStrategy = tgTrim.strategy;
+                }
 
                 const discordToken = config?.bots?.discord?.token;
                 if (discordToken) this.configForm.discordToken = discordToken;
+                this.configForm.discordEnabled = config?.bots?.discord?.enabled === true;
+
+                const dcTrim = config?.bots?.discord?.trim;
+                if (dcTrim) {
+                    this.configForm.discordTrimEnabled = dcTrim.enabled !== false;
+                    if (dcTrim.max_tokens != null) this.configForm.discordTrimMaxTokens = dcTrim.max_tokens;
+                    if (dcTrim.strategy) this.configForm.discordTrimStrategy = dcTrim.strategy;
+                }
+
+                if (config?.dashboard?.host) this.configForm.dashboardHost = config.dashboard.host;
+                if (config?.dashboard?.port != null) this.configForm.dashboardPort = config.dashboard.port;
+                this.configForm.acpEnabled = config?.acp?.enabled !== false;
+                if (config?.scheduler?.timezone) this.configForm.schedulerTimezone = config.scheduler.timezone;
+                if (config?.scheduler?.max_jobs_per_user != null) this.configForm.schedulerMaxJobs = config.scheduler.max_jobs_per_user;
             } catch { /* ignore */ }
         },
 

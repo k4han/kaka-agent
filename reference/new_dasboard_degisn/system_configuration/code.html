@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Kaka-Agent Dashboard - Config</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#1152d4",
+                        "background-light": "#f6f6f8",
+                        "background-dark": "#101622",
+                    },
+                    fontFamily: {
+                        "display": ["Inter"]
+                    },
+                    borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px"},
+                },
+            },
+        }
+    </script>
+<style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .active-nav {
+            background-color: rgba(17, 82, 212, 0.2);
+            border-left: 3px solid #1152d4;
+        }
+    </style>
+</head>
+<body class="bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 font-display">
+<div class="flex h-screen overflow-hidden">
+<!-- Sidebar -->
+<aside class="w-64 flex-shrink-0 border-r border-slate-200 dark:border-slate-800 bg-background-light dark:bg-background-dark flex flex-col">
+<div class="p-6 flex items-center gap-3">
+<div class="h-10 w-10 rounded-full bg-primary flex items-center justify-center text-white" data-alt="Kaka-Agent circular brand logo">
+<span class="material-symbols-outlined">smart_toy</span>
+</div>
+<div class="flex flex-col">
+<h1 class="text-base font-bold leading-tight">Kaka-Agent</h1>
+<p class="text-xs text-slate-500">V1.2.0 Admin</p>
+</div>
+</div>
+<nav class="flex-1 px-3 space-y-1">
+<a class="flex items-center gap-3 px-3 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors" href="#">
+<span class="material-symbols-outlined">dashboard</span>
+<span class="text-sm font-medium">Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 text-primary active-nav rounded-lg transition-colors" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">settings</span>
+<span class="text-sm font-medium">Config</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors" href="#">
+<span class="material-symbols-outlined">description</span>
+<span class="text-sm font-medium">Logs</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors" href="#">
+<span class="material-symbols-outlined">person</span>
+<span class="text-sm font-medium">Settings</span>
+</a>
+</nav>
+<div class="p-4 mt-auto border-t border-slate-200 dark:border-slate-800">
+<div class="flex items-center gap-3 px-2 py-2">
+<div class="h-8 w-8 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden" data-alt="User profile avatar placeholder">
+<img alt="User" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAe4a2By_h7gBIZr70og97JEU8SOgrFarnyYn747p03tlo2EdpiYqNLtqaPltVIxTHX6NToDtebY3Z48tlDXSzSLL8um8rXRXHl7b_HWyFfxbd69230WhuDCyNS8Wpsrm2HA--uswU1sprz9pDy499TDWxWaOhcHRaqgBuqhJCWfhJDcZ_hsMhIrqnKxa6ph_p1Q9Utio2UhyIT7TGbIOBsTKBWSiapaJZgJ8P9CzfGEhIpiQF7q1yLQNHZHX7B8VnksVuvXIFV100"/>
+</div>
+<div class="flex flex-col overflow-hidden">
+<p class="text-xs font-medium truncate">System Admin</p>
+<p class="text-[10px] text-slate-500 truncate">admin@kaka.agent</p>
+</div>
+</div>
+</div>
+</aside>
+<!-- Main Content -->
+<main class="flex-1 overflow-y-auto bg-slate-50 dark:bg-[#0a0f18] p-8">
+<div class="max-w-4xl mx-auto">
+<header class="mb-10">
+<h2 class="text-3xl font-black tracking-tight mb-2">Configuration</h2>
+<p class="text-slate-500 dark:text-slate-400">Manage your agent integrations, model parameters, and system-level networking.</p>
+</header>
+<div class="space-y-8">
+<!-- Telegram Bot Section -->
+<section class="bg-white dark:bg-slate-900/50 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+<div class="flex items-center gap-3 mb-6">
+<span class="material-symbols-outlined text-primary">send</span>
+<h3 class="text-lg font-bold">Telegram Bot</h3>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+<div class="flex flex-col gap-2">
+<label class="text-sm font-medium text-slate-700 dark:text-slate-300">Bot Token</label>
+<input class="form-input w-full rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary text-sm py-3 px-4 transition-all" placeholder="712345678:AAH-xXyYzZ..." type="password"/>
+</div>
+<div class="flex items-center pt-8">
+<label class="inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="relative w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-primary"></div>
+<span class="ms-3 text-sm font-medium text-slate-700 dark:text-slate-300">Enable Bot</span>
+</label>
+</div>
+</div>
+</section>
+<!-- Discord Bot Section -->
+<section class="bg-white dark:bg-slate-900/50 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+<div class="flex items-center gap-3 mb-6">
+<span class="material-symbols-outlined text-primary">forum</span>
+<h3 class="text-lg font-bold">Discord Bot</h3>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+<div class="flex flex-col gap-2">
+<label class="text-sm font-medium text-slate-700 dark:text-slate-300">Application Token</label>
+<input class="form-input w-full rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary text-sm py-3 px-4 transition-all" placeholder="MTI0OTc..." type="password"/>
+</div>
+<div class="flex flex-col gap-2">
+<label class="text-sm font-medium text-slate-700 dark:text-slate-300">Message Trim Limit</label>
+<input class="form-input w-full rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary text-sm py-3 px-4 transition-all" type="number" value="2000"/>
+</div>
+<div class="flex items-center gap-6">
+<label class="inline-flex items-center cursor-pointer">
+<input class="sr-only peer" type="checkbox"/>
+<div class="relative w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-primary"></div>
+<span class="ms-3 text-sm font-medium text-slate-700 dark:text-slate-300">Enable Discord</span>
+</label>
+<label class="inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="relative w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-primary"></div>
+<span class="ms-3 text-sm font-medium text-slate-700 dark:text-slate-300">Trim Long Messages</span>
+</label>
+</div>
+</div>
+</section>
+<!-- Agent Settings Section -->
+<section class="bg-white dark:bg-slate-900/50 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+<div class="flex items-center gap-3 mb-6">
+<span class="material-symbols-outlined text-primary">neurology</span>
+<h3 class="text-lg font-bold">Agent Settings</h3>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+<div class="flex flex-col gap-2">
+<label class="text-sm font-medium text-slate-700 dark:text-slate-300">Default Model</label>
+<select class="form-select w-full rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary text-sm py-3 px-4">
+<option>gpt-4o</option>
+<option>gpt-4-turbo</option>
+<option>claude-3-opus</option>
+<option>claude-3-5-sonnet</option>
+<option>llama-3-70b</option>
+</select>
+</div>
+<div class="flex flex-col gap-2">
+<label class="text-sm font-medium text-slate-700 dark:text-slate-300">Working Directory</label>
+<input class="form-input w-full rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary text-sm py-3 px-4 transition-all" type="text" value="./workspace/agent_files"/>
+</div>
+</div>
+</section>
+<!-- System Section -->
+<section class="bg-white dark:bg-slate-900/50 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+<div class="flex items-center gap-3 mb-6">
+<span class="material-symbols-outlined text-primary">terminal</span>
+<h3 class="text-lg font-bold">System Section</h3>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+<div class="flex flex-col gap-2">
+<label class="text-sm font-medium text-slate-700 dark:text-slate-300">Host</label>
+<input class="form-input w-full rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary text-sm py-3 px-4 transition-all" type="text" value="0.0.0.0"/>
+</div>
+<div class="flex flex-col gap-2">
+<label class="text-sm font-medium text-slate-700 dark:text-slate-300">Port</label>
+<input class="form-input w-full rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary text-sm py-3 px-4 transition-all" type="number" value="8080"/>
+</div>
+<div class="flex flex-col gap-2">
+<label class="text-sm font-medium text-slate-700 dark:text-slate-300">Timezone</label>
+<select class="form-select w-full rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary text-sm py-3 px-4">
+<option>UTC</option>
+<option>America/New_York</option>
+<option>Europe/London</option>
+<option>Asia/Tokyo</option>
+</select>
+</div>
+<div class="col-span-full">
+<label class="flex items-center gap-3 cursor-pointer p-4 rounded-lg bg-primary/5 border border-primary/20">
+<input checked="" class="h-5 w-5 rounded border-primary text-primary focus:ring-primary bg-transparent" type="checkbox"/>
+<div class="flex flex-col">
+<span class="text-sm font-bold text-slate-900 dark:text-slate-100">Enable ACP (Agent Control Panel)</span>
+<span class="text-xs text-slate-500">Allows remote administrative access via the web interface.</span>
+</div>
+</label>
+</div>
+</div>
+</section>
+</div>
+<!-- Action Footer -->
+<div class="mt-10 flex justify-end gap-4">
+<button class="px-6 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                    Reset Defaults
+                </button>
+<button class="px-8 py-2.5 rounded-lg bg-primary text-white text-sm font-bold hover:bg-blue-700 shadow-lg shadow-primary/20 transition-all">
+                    Save Changes
+                </button>
+</div>
+</div>
+<footer class="mt-16 text-center text-slate-500 text-xs pb-8">
+            © 2024 Kaka-Agent • Running on Node.js v20.11.0 • System Status: <span class="text-emerald-500">Online</span>
+</footer>
+</main>
+</div>
+</body></html>

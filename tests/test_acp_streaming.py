@@ -12,7 +12,6 @@ from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 from agent.interfaces.acp.interface import ACPInterface
 from agent.services.config_store import ConfigStore
 from agent.services.provider import services
-from agent.services.secret_store import SecretStore
 
 
 def _load_proxy_module():
@@ -559,12 +558,9 @@ async def test_acp_prompt_stream_emits_structured_error_event():
 async def test_acp_new_session_refreshes_model_options_from_provider_db(tmp_path):
     services.reset()
 
-    config_store = ConfigStore(config_dir=str(tmp_path / "config"))
-    secret_store = SecretStore(db_path=str(tmp_path / "data" / "secrets.db"))
-    config_store.set_secret_store(secret_store)
+    config_store = ConfigStore(db_path=str(tmp_path / "data" / "config.db"))
 
     services.register(ConfigStore, config_store)
-    services.register(SecretStore, secret_store)
 
     # Initial provider in DB.
     config_store.set(
@@ -623,12 +619,9 @@ async def test_acp_new_session_refreshes_model_options_from_provider_db(tmp_path
 async def test_acp_prompt_rejects_stale_model_when_provider_removed_from_db(tmp_path):
     services.reset()
 
-    config_store = ConfigStore(config_dir=str(tmp_path / "config"))
-    secret_store = SecretStore(db_path=str(tmp_path / "data" / "secrets.db"))
-    config_store.set_secret_store(secret_store)
+    config_store = ConfigStore(db_path=str(tmp_path / "data" / "config.db"))
 
     services.register(ConfigStore, config_store)
-    services.register(SecretStore, secret_store)
 
     config_store.set(
         "agent.providers",
@@ -677,12 +670,9 @@ async def test_acp_prompt_rejects_stale_model_when_provider_removed_from_db(tmp_
 async def test_acp_prompt_rejects_stale_model_when_provider_disabled(tmp_path):
     services.reset()
 
-    config_store = ConfigStore(config_dir=str(tmp_path / "config"))
-    secret_store = SecretStore(db_path=str(tmp_path / "data" / "secrets.db"))
-    config_store.set_secret_store(secret_store)
+    config_store = ConfigStore(db_path=str(tmp_path / "data" / "config.db"))
 
     services.register(ConfigStore, config_store)
-    services.register(SecretStore, secret_store)
 
     config_store.set(
         "agent.providers",

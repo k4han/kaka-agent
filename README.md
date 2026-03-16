@@ -298,6 +298,7 @@ agent/
 - `langchain-core` >= 0.3.0
 - `langgraph` >= 0.2.0
 - `langchain-openai` >= 0.2.0
+- `langchain-nvidia-ai-endpoints` >= 0.3.12
 - `langchain-google-genai` >= 2.0.0
 - `langchain-community` >= 0.3.0
 - `langchain-litellm` >= 0.3.5

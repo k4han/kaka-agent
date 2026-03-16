@@ -7,7 +7,7 @@ Flow:
 4. Only paired users can interact with bot (if at least 1 paired user exists)
 
 Pair codes stored in-memory (lost on restart — acceptable).
-Paired users stored persistently in SecretStore (sqlite).
+Paired users stored persistently in ConfigStore (sqlite).
 """
 
 import logging
@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from agent.config import settings
-from agent.services.secret_store import SecretStore
+from agent.services.config_store import ConfigStore
 
 logger = logging.getLogger(__name__)
 
@@ -45,12 +45,12 @@ class PairCode:
 class PairingService:
     """Manages pairing between dashboard and communication channels.
 
-    Paired users stored at ``paired_channels.{channel}`` in SecretStore.
+    Paired users stored at ``paired_channels.{channel}`` in ConfigStore.
     Format: list of ``{"chat_id": "...", "username": "...", "paired_at": "..."}``
     """
 
-    def __init__(self, secret_store: SecretStore):
-        self._secrets = secret_store
+    def __init__(self, config_store: ConfigStore):
+        self._config = config_store
         # Active pair codes: {channel: PairCode}
         self._active_codes: dict[str, PairCode] = {}
 
@@ -130,7 +130,7 @@ class PairingService:
 
     def get_paired_users(self, channel: str) -> list[dict]:
         """Get list of paired users for channel."""
-        users = self._secrets.get(f"paired_channels.{channel}", [])
+        users = self._config.get(f"paired_channels.{channel}", [])
         if not isinstance(users, list):
             return []
         return users
@@ -157,7 +157,7 @@ class PairingService:
         if len(users) == original_len:
             return False
 
-        self._secrets.set(f"paired_channels.{channel}", users)
+        self._config.set(f"paired_channels.{channel}", users)
         logger.info("User unpaired: channel=%s chat_id=%s", channel, chat_id)
         return True
 
@@ -186,7 +186,7 @@ class PairingService:
             if str(u.get("chat_id")) == str(chat_id):
                 u["username"] = username
                 u["paired_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-                self._secrets.set(f"paired_channels.{channel}", users)
+                self._config.set(f"paired_channels.{channel}", users)
                 return
 
         # Thêm mới
@@ -197,7 +197,7 @@ class PairingService:
                 "paired_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
             }
         )
-        self._secrets.set(f"paired_channels.{channel}", users)
+        self._config.set(f"paired_channels.{channel}", users)
 
     def _cleanup_expired(self) -> None:
         """Remove expired codes."""

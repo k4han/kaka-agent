@@ -12,7 +12,6 @@ from agent.services.event_bus import EventBus
 from agent.services.pairing import PairingService
 from agent.services.provider import services
 from agent.services.scheduler import SchedulerService
-from agent.services.secret_store import SecretStore
 from agent.services.user_store import UserStore
 from agent.tools.bash_tools.manager import TerminalSessionManager
 
@@ -23,7 +22,7 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
     """Initialize all dependencies in correct order.
 
     Args:
-        db_path: Optional db_path override for SchedulerStorage / SecretStore
+        db_path: Optional db_path override for SchedulerStorage / UserStore
         agent_factory: Dependency inject agent framework callback
     """
     if services.has(EventBus):
@@ -34,24 +33,18 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
 
     # Layer 0: Core Services
     event_bus = EventBus()
-    config_store = ConfigStore()
-    secret_store = SecretStore(db_path=db_path)
+    config_store = ConfigStore(event_bus=event_bus)
 
-    # Wire ConfigStore ↔ SecretStore (late-binding to break circular dependency)
-    config_store.set_secret_store(secret_store)
-
-    # Run migration for secret_store from config_store (if needed)
-    secret_store.start(migrate_data=config_store.get_all(), config_saver=config_store.save)
-
-    # Reload config with secrets merged
-    config_store.load()
+    # Migrate from legacy YAML + secrets.db if first run
+    config_store.migrate_from_legacy()
+    config_store.bootstrap_defaults()
 
     user_store = UserStore(db_path=db_path)
-    user_store.ensure_admin(secret_store=secret_store)
+    user_store.ensure_admin(config_store=config_store)
 
     # Layer 1: Services depending on Core
-    auth_service = AuthService(secret_store=secret_store, user_store=user_store)
-    pairing_service = PairingService(secret_store=secret_store)
+    auth_service = AuthService(config_store=config_store, user_store=user_store)
+    pairing_service = PairingService(config_store=config_store)
 
     # InterfaceRegistry (created before BotManager for injection)
     interface_registry = InterfaceRegistry()
@@ -73,10 +66,9 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
         event_bus=event_bus,
     )
 
-    # Register instance into Provider for dashboard/tools access via get_xxx() wrapper
+    # Register instances into Provider for dashboard/tools access
     services.register(EventBus, event_bus)
     services.register(ConfigStore, config_store)
-    services.register(SecretStore, secret_store)
     services.register(UserStore, user_store)
     services.register(AuthService, auth_service)
     services.register(PairingService, pairing_service)

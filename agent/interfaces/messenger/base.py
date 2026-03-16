@@ -43,21 +43,19 @@ class BaseMessengerBot(BaseInterface):
 
         Args:
             bot_name: Bot identifier name (telegram, discord)
-            token: Bot token, if None will auto-detect from SecretStore or ConfigStore
+            token: Bot token, if None will auto-detect from ConfigStore
             provider: LLM provider
             model: Model name
             working_dir: Working directory for file operations
             recursion_limit: Max recursion for agent
             config_store: Injected ConfigStore instance
-            secret_store: Injected SecretStore instance
+            secret_store: Deprecated, ignored. Kept for backward compat.
         """
         self._bot_name = bot_name
         self._config_store = config_store
 
-        # Priority: Param > SecretStore > ConfigStore
+        # Priority: Param > ConfigStore
         self.token = token
-        if not self.token and secret_store:
-            self.token = secret_store.get(f"bots.{self._bot_name}.token", "")
         if not self.token and config_store:
             self.token = config_store.get(f"bots.{self._bot_name}.token", "")
 
@@ -67,10 +65,9 @@ class BaseMessengerBot(BaseInterface):
                 "Set it via config, secret store, or pass as parameter."
             )
 
-        # If model not set, get default model from config store or settings
         if not model:
             if config_store:
-                model = config_store.get("agent.default_model") or settings.default_model
+                model = config_store.get("agent.default_model", settings.default_model)
             else:
                 model = settings.default_model
 

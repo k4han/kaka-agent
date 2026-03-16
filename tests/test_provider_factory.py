@@ -1,3 +1,6 @@
+import sys
+import types
+
 import pytest
 
 from agent.providers.factory import (
@@ -10,13 +13,14 @@ from agent.providers.factory import (
 def test_create_llm_infers_provider_from_legacy_model_hint(monkeypatch):
     created = {}
 
-    class _DummyLLM:
+    class _DummyNvidiaLLM:
         def __init__(self, model=None, api_key=None, base_url=None, **kwargs):
             created["model"] = model
             created["api_key"] = api_key
             created["base_url"] = base_url
 
-    monkeypatch.setattr("agent.providers.factory.ChatOpenAI", _DummyLLM)
+    dummy_module = types.SimpleNamespace(ChatNVIDIA=_DummyNvidiaLLM)
+    monkeypatch.setitem(sys.modules, "langchain_nvidia_ai_endpoints", dummy_module)
 
     # Legacy hint where provider part is actually model vendor prefix.
     _ = create_llm(model="minimaxai/minimax-m2.5")

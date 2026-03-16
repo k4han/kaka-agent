@@ -107,9 +107,9 @@ async def run_agent():
     bot_manager = services.get(BotManager)
     scheduler = services.get(SchedulerService)
 
-    # 1.1 Set working directory
+    # 1.2 Set working directory
     # Resolve working_dir from config, with proper path handling for both Unix-style (~) and Windows paths
-    raw_working_dir = config_store.get("agent.working_dir") or config_store.get("working_dir")
+    raw_working_dir = config_store.get("agent.working_dir")
     if raw_working_dir:
         # Handle both Unix-style ~ and Windows-style paths
         working_dir = Path(raw_working_dir)
@@ -139,17 +139,10 @@ async def run_agent():
 
     # Check if we need the API server (Dashboard or ACP enabled)
     dashboard_enabled = config_store.get("dashboard.enabled")
-    acp_enabled = config_store.get("acp.enabled", True)  # ACP enabled by default
+    acp_enabled = config_store.get("acp.enabled")
 
-    # Resolve default LLM config from ConfigStore first, then legacy keys.
-    default_model = (
-        config_store.get("agent.default_model")
-        or config_store.get("default_model")
-    )
-    default_provider = (
-        config_store.get("agent.default_provider")
-        or config_store.get("default_provider")
-    )
+    default_model = config_store.get("agent.default_model")
+    default_provider = config_store.get("agent.default_provider")
 
     # Backward compatibility: derive provider from "provider/model" when not explicitly set.
     if not default_provider and isinstance(default_model, str) and "/" in default_model:
@@ -292,6 +285,21 @@ def _run_agent_managed() -> None:
 
 def main() -> int:
     """Synchronous entry point for the CLI."""
+    # Handle 'agent config ...' subcommand before starting the full agent
+    if len(sys.argv) > 1 and sys.argv[1] == "config":
+        from agent.cli.config_cmd import handle_config_command
+        return handle_config_command(sys.argv[2:])
+
+    # First-run setup wizard (must run in sync context, before async loop)
+    from agent.cli.setup_wizard import needs_setup, run_setup_wizard
+    from agent.services.config_store import ConfigStore as _CS
+    _setup_store = _CS()
+    _setup_store.migrate_from_legacy()
+    _setup_store.bootstrap_defaults()
+    if needs_setup(_setup_store):
+        run_setup_wizard(_setup_store)
+    del _setup_store
+
     exit_code = 0
     try:
         # KeyboardInterrupt is handled in run_agent; this is a hard fallback.

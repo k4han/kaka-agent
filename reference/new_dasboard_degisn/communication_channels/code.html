@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Kaka-Agent Dashboard - Channels</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#1152d4",
+                        "background-light": "#f6f6f8",
+                        "background-dark": "#101622",
+                    },
+                    fontFamily: {
+                        "display": ["Inter"]
+                    },
+                    borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px"},
+                },
+            },
+        }
+    </script>
+<style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+    </style>
+</head>
+<body class="bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 font-display">
+<div class="flex min-h-screen">
+<!-- Sidebar -->
+<aside class="w-64 border-r border-slate-200 dark:border-slate-800 flex flex-col bg-white dark:bg-background-dark">
+<div class="p-6 flex items-center gap-3">
+<div class="h-10 w-10 bg-primary rounded-lg flex items-center justify-center text-white">
+<span class="material-symbols-outlined">smart_toy</span>
+</div>
+<div>
+<h1 class="font-bold text-lg leading-none">Kaka-Agent</h1>
+<p class="text-xs text-slate-500 dark:text-slate-400">Admin Dashboard</p>
+</div>
+</div>
+<nav class="flex-1 px-4 py-4 space-y-1">
+<a class="flex items-center gap-3 px-3 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors" href="#">
+<span class="material-symbols-outlined">dashboard</span>
+<span class="font-medium text-sm">Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 bg-primary text-white rounded-lg transition-colors" href="#">
+<span class="material-symbols-outlined">hub</span>
+<span class="font-medium text-sm">Channels</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors" href="#">
+<span class="material-symbols-outlined">bolt</span>
+<span class="font-medium text-sm">Automation</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors" href="#">
+<span class="material-symbols-outlined">bar_chart</span>
+<span class="font-medium text-sm">Analytics</span>
+</a>
+</nav>
+<div class="p-4 border-t border-slate-200 dark:border-slate-800">
+<a class="flex items-center gap-3 px-3 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span class="font-medium text-sm">Settings</span>
+</a>
+</div>
+</aside>
+<!-- Main Content -->
+<main class="flex-1 p-8 overflow-y-auto">
+<div class="max-w-5xl mx-auto">
+<header class="mb-8">
+<h2 class="text-3xl font-extrabold tracking-tight">Channels Management</h2>
+<p class="text-slate-500 dark:text-slate-400 mt-2">Manage and monitor your connected communication platforms.</p>
+</header>
+<!-- Connected Platforms Grid -->
+<section class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
+<!-- Telegram Card -->
+<div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex items-center gap-5 shadow-sm">
+<div class="h-16 w-16 bg-sky-500 rounded-xl flex items-center justify-center text-white shrink-0">
+<span class="material-symbols-outlined text-3xl">send</span>
+</div>
+<div class="flex-1">
+<h3 class="font-bold text-lg">Telegram</h3>
+<p class="text-sm text-slate-500 dark:text-slate-400">@kaka_bot_official</p>
+</div>
+<div class="flex flex-col items-end">
+<span class="px-2 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 text-xs font-bold rounded-full mb-2">CONNECTED</span>
+<button class="text-primary text-xs font-semibold hover:underline">Configuration</button>
+</div>
+</div>
+<!-- Discord Card -->
+<div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex items-center gap-5 shadow-sm">
+<div class="h-16 w-16 bg-indigo-500 rounded-xl flex items-center justify-center text-white shrink-0">
+<span class="material-symbols-outlined text-3xl">forum</span>
+</div>
+<div class="flex-1">
+<h3 class="font-bold text-lg">Discord</h3>
+<p class="text-sm text-slate-500 dark:text-slate-400">Kaka-Agent Community</p>
+</div>
+<div class="flex flex-col items-end">
+<span class="px-2 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 text-xs font-bold rounded-full mb-2">CONNECTED</span>
+<button class="text-primary text-xs font-semibold hover:underline">Configuration</button>
+</div>
+</div>
+</section>
+<!-- Pair Code Section -->
+<section class="bg-primary/5 dark:bg-primary/10 border border-primary/20 rounded-xl p-8 mb-10 flex flex-col md:flex-row items-center gap-8">
+<div class="flex-1">
+<h3 class="text-xl font-bold mb-2 flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">key</span>
+                            Pair New Instance
+                        </h3>
+<p class="text-slate-600 dark:text-slate-400 max-w-md">Send this code to the bot in your private chat or group to link your account to this dashboard.</p>
+</div>
+<div class="flex flex-col items-center gap-3">
+<div class="bg-white dark:bg-slate-900 border-2 border-primary border-dashed rounded-xl px-8 py-4">
+<span class="text-4xl font-black tracking-[0.2em] text-primary">KAKA-8291</span>
+</div>
+<div class="flex items-center gap-2 text-sm font-medium text-slate-500 dark:text-slate-400">
+<span class="material-symbols-outlined text-sm animate-pulse">timer</span>
+                            Expires in <span class="text-primary">04:52</span>
+</div>
+</div>
+<div>
+<button class="bg-primary hover:bg-primary/90 text-white px-6 py-3 rounded-lg font-bold transition-all shadow-lg shadow-primary/20">
+                            Refresh Code
+                        </button>
+</div>
+</section>
+<!-- Paired Users Table -->
+<section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
+<div class="p-6 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
+<h3 class="text-lg font-bold">Paired Users</h3>
+<div class="relative">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">search</span>
+<input class="pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-800 border-none rounded-lg text-sm focus:ring-2 focus:ring-primary w-64" placeholder="Search users..." type="text"/>
+</div>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left">
+<thead>
+<tr class="bg-slate-50 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 text-xs uppercase font-bold">
+<th class="px-6 py-4">User</th>
+<th class="px-6 py-4">Platform</th>
+<th class="px-6 py-4">Chat ID</th>
+<th class="px-6 py-4">Paired Date</th>
+<th class="px-6 py-4 text-right">Actions</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+<tr>
+<td class="px-6 py-4">
+<div class="flex items-center gap-3">
+<div class="h-10 w-10 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+<img class="h-full w-full object-cover" data-alt="User avatar 1" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBIImrTYmuErt_sH4fsVZGxbs-PDqOfDWns6SG4nPOP_QZVt4CKBGTLOadwPurUA8mFanKmUYgOme89jWUtLJSLC0b72fpy76MmzloLFQH99uiCHpSnIl-d-ST3G4q3hFKNy5Di7VwfR6K0aUaAFBFr0MzFdClUOYReKmQwpmsmZ_uW7V1UcKiQy10oY16dKYt-_N96m2PRUZ1yW8NoTYqT26D3ZqPU1gaDbDY5SV86dalrlfIKaz2A_kG7KWq8YGU_5fc-RRPzeR0"/>
+</div>
+<div>
+<p class="font-semibold text-sm">Alex Rivera</p>
+<p class="text-xs text-slate-500 dark:text-slate-400">@arivera_88</p>
+</div>
+</div>
+</td>
+<td class="px-6 py-4">
+<span class="flex items-center gap-2 text-sm">
+<span class="w-2 h-2 rounded-full bg-sky-500"></span>
+                                            Telegram
+                                        </span>
+</td>
+<td class="px-6 py-4 text-sm font-mono text-slate-500 dark:text-slate-400">102938475</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">Oct 12, 2023</td>
+<td class="px-6 py-4 text-right">
+<button class="text-red-500 hover:text-red-600 font-bold text-xs flex items-center gap-1 ml-auto">
+<span class="material-symbols-outlined text-base">link_off</span>
+                                            UNPAIR
+                                        </button>
+</td>
+</tr>
+<tr>
+<td class="px-6 py-4">
+<div class="flex items-center gap-3">
+<div class="h-10 w-10 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+<img class="h-full w-full object-cover" data-alt="User avatar 2" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB1EP_-oZHW5OIZkE4I4ltNwe1fBPyaDCWdqbixohaCwrKchG_0W9Kq-Xy87cc4-5wk-sE9o_NOuvt4we51hZVCRoLYNha1gsfTMr27AAgFLM1tCwhs9MI_5fBNUZtUD7JB9NQ_exAa-hqvMJMxh_JNGWFv-OdJdb1wY5aKAdHdf_-NOGTb56c5jmmfYcgNcxskZi3gw7Vb00SA6OelU6O-jNxI8YZ2btKa43IfvmNiY0FR_LX5qMcA-ibi_hNOuCQo7qvIJwCT43M"/>
+</div>
+<div>
+<p class="font-semibold text-sm">Sarah Chen</p>
+<p class="text-xs text-slate-500 dark:text-slate-400">@schen_dev</p>
+</div>
+</div>
+</td>
+<td class="px-6 py-4">
+<span class="flex items-center gap-2 text-sm">
+<span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                                            Discord
+                                        </span>
+</td>
+<td class="px-6 py-4 text-sm font-mono text-slate-500 dark:text-slate-400">928374650</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">Oct 14, 2023</td>
+<td class="px-6 py-4 text-right">
+<button class="text-red-500 hover:text-red-600 font-bold text-xs flex items-center gap-1 ml-auto">
+<span class="material-symbols-outlined text-base">link_off</span>
+                                            UNPAIR
+                                        </button>
+</td>
+</tr>
+<tr>
+<td class="px-6 py-4">
+<div class="flex items-center gap-3">
+<div class="h-10 w-10 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+<img class="h-full w-full object-cover" data-alt="User avatar 3" src="https://lh3.googleusercontent.com/aida-public/AB6AXuA_WdqOWAtkSSH0HNhFXBy1wajl_eSFWeLZUhAP_nPU3ihTUpDYbmUf0BcAQI6LcIG86Tw0QQjeA9fKc7f76I-DzwBYVpCWo8uVJUU6bVe2EOGH42o44mj0MNAvTqU5F1ZXOpQKvCIGSdQpbv5s9WbovIBW0I7N2U1xtAMBYWPiIs51c8OlXF0F-CCM9Hd_S20NmMI4wuXUDNEnVJyUnm5gubmXauUwtTradMMX7dskrwvYNsd810mTJ04fIK6Sgs-BmcBBhAz4Exk"/>
+</div>
+<div>
+<p class="font-semibold text-sm">Marcus Thorne</p>
+<p class="text-xs text-slate-500 dark:text-slate-400">@mthorne</p>
+</div>
+</div>
+</td>
+<td class="px-6 py-4">
+<span class="flex items-center gap-2 text-sm">
+<span class="w-2 h-2 rounded-full bg-sky-500"></span>
+                                            Telegram
+                                        </span>
+</td>
+<td class="px-6 py-4 text-sm font-mono text-slate-500 dark:text-slate-400">556677889</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">Oct 15, 2023</td>
+<td class="px-6 py-4 text-right">
+<button class="text-red-500 hover:text-red-600 font-bold text-xs flex items-center gap-1 ml-auto">
+<span class="material-symbols-outlined text-base">link_off</span>
+                                            UNPAIR
+                                        </button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="p-4 bg-slate-50 dark:bg-slate-800/30 flex justify-between items-center text-xs text-slate-500 dark:text-slate-400 font-medium">
+<p>Showing 3 of 12 paired users</p>
+<div class="flex gap-2">
+<button class="px-3 py-1 border border-slate-200 dark:border-slate-700 rounded hover:bg-white dark:hover:bg-slate-800">Previous</button>
+<button class="px-3 py-1 bg-primary text-white rounded">Next</button>
+</div>
+</div>
+</section>
+</div>
+</main>
+</div>
+</body></html>

@@ -138,9 +138,14 @@ class Settings(BaseSettings):
     scheduler_backend: CheckpointerBackend = CheckpointerBackend.SQLITE
     scheduler_postgres_uri: str = ""
 
-    # Secret Store (Sensitive Data)
+    # Secret Store (Sensitive Data) — legacy, kept for UserStore DB path
     secret_store_sqlite_path: str = str(
         Path.home() / ".kaka-agent" / "data" / "secrets.db"
+    )
+
+    # Unified Config Store (SQLite)
+    config_db_path: str = str(
+        Path.home() / ".kaka-agent" / "data" / "config.db"
     )
 
     # Bots & Dashboard

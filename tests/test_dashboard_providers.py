@@ -8,32 +8,28 @@ from agent.dashboard.app import setup_dashboard_routes
 from agent.dashboard.dependencies import require_auth
 from agent.services.config_store import ConfigStore
 from agent.services.provider import services
-from agent.services.secret_store import SecretStore
 
 
 @pytest.fixture
 def dashboard_app(tmp_path):
     services.reset()
 
-    config_store = ConfigStore(config_dir=str(tmp_path / "config"))
-    secret_store = SecretStore(db_path=str(tmp_path / "data" / "secrets.db"))
-    config_store.set_secret_store(secret_store)
+    config_store = ConfigStore(db_path=str(tmp_path / "data" / "config.db"))
 
     services.register(ConfigStore, config_store)
-    services.register(SecretStore, secret_store)
 
     app = FastAPI()
     setup_dashboard_routes(app=app, provider=None, model=None, working_dir=".")
     app.dependency_overrides[require_auth] = lambda: {"sub": "user-1", "username": "admin"}
 
-    yield app, config_store, secret_store
+    yield app, config_store
 
     services.reset()
 
 
 @pytest.mark.asyncio
 async def test_create_builtin_provider_and_persist_secret(dashboard_app):
-    app, _, secret_store = dashboard_app
+    app, config_store = dashboard_app
 
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -56,12 +52,12 @@ async def test_create_builtin_provider_and_persist_secret(dashboard_app):
     assert list_res.status_code == 200
     providers = list_res.json()["providers"]
     assert any(item["provider_id"] == "zai" for item in providers)
-    assert secret_store.get("agent.providers.zai.api_key") == "zai_test_key"
+    assert config_store.get("agent.providers.zai.api_key") == "zai_test_key"
 
 
 @pytest.mark.asyncio
 async def test_create_openai_compatible_provider_updates_model_options(dashboard_app):
-    app, _, _ = dashboard_app
+    app, _ = dashboard_app
 
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -92,7 +88,7 @@ async def test_create_openai_compatible_provider_updates_model_options(dashboard
 
 @pytest.mark.asyncio
 async def test_update_and_delete_provider(dashboard_app):
-    app, _, secret_store = dashboard_app
+    app, config_store = dashboard_app
 
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -129,12 +125,12 @@ async def test_update_and_delete_provider(dashboard_app):
         delete_res = await client.delete("/api/providers/gateway-a")
         assert delete_res.status_code == 200
 
-    assert secret_store.get("agent.providers.gateway-a.api_key") is None
+    assert config_store.get("agent.providers.gateway-a.api_key") is None
 
 
 @pytest.mark.asyncio
 async def test_create_provider_rejects_duplicate_ids(dashboard_app):
-    app, _, _ = dashboard_app
+    app, _ = dashboard_app
 
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -188,7 +184,7 @@ async def test_create_provider_rejects_duplicate_ids(dashboard_app):
 
 @pytest.mark.asyncio
 async def test_create_openai_compatible_without_api_key_does_not_persist_provider(dashboard_app):
-    app, config_store, _ = dashboard_app
+    app, config_store = dashboard_app
 
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -210,7 +206,7 @@ async def test_create_openai_compatible_without_api_key_does_not_persist_provide
 
 @pytest.mark.asyncio
 async def test_create_builtin_runtime_unsupported_provider_is_rejected(dashboard_app):
-    app, _, _ = dashboard_app
+    app, _ = dashboard_app
 
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -230,7 +226,7 @@ async def test_create_builtin_runtime_unsupported_provider_is_rejected(dashboard
 
 @pytest.mark.asyncio
 async def test_legacy_model_catalog_update_endpoint_is_disabled(dashboard_app):
-    app, _, _ = dashboard_app
+    app, _ = dashboard_app
 
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -245,7 +241,7 @@ async def test_legacy_model_catalog_update_endpoint_is_disabled(dashboard_app):
 
 @pytest.mark.asyncio
 async def test_provider_crud_invalidates_llm_cache(dashboard_app, monkeypatch):
-    app, _, _ = dashboard_app
+    app, _ = dashboard_app
     calls = {"count": 0}
 
     def _fake_clear_cache():

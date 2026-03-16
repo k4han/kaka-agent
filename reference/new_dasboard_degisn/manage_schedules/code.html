@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Kaka-Agent - Schedules Dashboard</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#1152d4",
+                        "background-light": "#f6f6f8",
+                        "background-dark": "#101622",
+                    },
+                    fontFamily: {
+                        "display": ["Inter"]
+                    },
+                    borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px"},
+                },
+            },
+        }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+    </style>
+</head>
+<body class="bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 font-display">
+<div class="flex min-h-screen">
+<!-- Sidebar -->
+<aside class="w-64 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-background-dark flex flex-col sticky top-0 h-screen">
+<div class="p-6 flex items-center gap-3">
+<div class="size-8 bg-primary rounded-lg flex items-center justify-center text-white">
+<span class="material-symbols-outlined">smart_toy</span>
+</div>
+<div>
+<h1 class="text-base font-bold leading-none">Kaka-Agent</h1>
+<p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Admin Dashboard</p>
+</div>
+</div>
+<nav class="flex-1 px-3 space-y-1">
+<a class="flex items-center gap-3 px-3 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg group" href="#">
+<span class="material-symbols-outlined text-xl">dashboard</span>
+<span class="text-sm font-medium">Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 bg-primary/10 text-primary rounded-lg group" href="#">
+<span class="material-symbols-outlined text-xl" style="font-variation-settings: 'FILL' 1;">calendar_month</span>
+<span class="text-sm font-medium">Schedules</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg group" href="#">
+<span class="material-symbols-outlined text-xl">work</span>
+<span class="text-sm font-medium">Jobs</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg group" href="#">
+<span class="material-symbols-outlined text-xl">settings</span>
+<span class="text-sm font-medium">Settings</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg group" href="#">
+<span class="material-symbols-outlined text-xl">help</span>
+<span class="text-sm font-medium">Help</span>
+</a>
+</nav>
+<div class="p-4 mt-auto border-t border-slate-200 dark:border-slate-800">
+<div class="flex items-center gap-3 px-2">
+<div class="size-10 rounded-full bg-primary/20 flex items-center justify-center overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="User profile avatar of the administrator" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDyg80M6P0cTbyVSkeUeQr19GfzEEweNXnMiIpnt8oEnUqlcg9X4-gR2vLclFcWq-4nYOWeQr88yNWKr6DOt3QNEMsn3tkuZz0CHIiCJcUzHFJhIjt36m94vQ3sXow4oFcaDQ6Mz_7atjAw3Dg53atK5wKHvzbest4iXO-jS2rGv66jDzmiuiV_SitvcFGxAFd2j3RxFBYivHWZxfXhWJN-nmJtERAZ9lT6h7lKUpTpLIY3tbNEq9kY7MlJ4B71_CnDYevVN1CRh4M"/>
+</div>
+<div class="overflow-hidden">
+<p class="text-sm font-medium truncate">Alex Rivera</p>
+<p class="text-xs text-slate-500 truncate">admin@kaka.ai</p>
+</div>
+</div>
+</div>
+</aside>
+<!-- Main Content -->
+<main class="flex-1 flex flex-col">
+<!-- Header -->
+<header class="h-16 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-background-dark px-8 flex items-center justify-between sticky top-0 z-10">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">auto_schedule</span>
+<h2 class="font-bold text-lg">Schedules</h2>
+</div>
+<div class="flex items-center gap-4">
+<div class="relative">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-lg">search</span>
+<input class="bg-slate-100 dark:bg-slate-800 border-none rounded-lg pl-10 pr-4 py-2 text-sm focus:ring-2 focus:ring-primary w-64" placeholder="Search tasks..." type="text"/>
+</div>
+<button class="p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg relative">
+<span class="material-symbols-outlined">notifications</span>
+<span class="absolute top-2 right-2 size-2 bg-red-500 rounded-full border-2 border-white dark:border-background-dark"></span>
+</button>
+<button class="p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg">
+<span class="material-symbols-outlined">account_circle</span>
+</button>
+</div>
+</header>
+<!-- Content Area -->
+<div class="p-8 space-y-8 max-w-[1400px] mx-auto w-full">
+<!-- Hero Header -->
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+<div>
+<h1 class="text-4xl font-black tracking-tight text-slate-900 dark:text-slate-100">Task Scheduling</h1>
+<p class="text-slate-500 dark:text-slate-400 mt-2 text-lg">Manage and monitor your automated AI agent workflows.</p>
+</div>
+<div class="flex gap-3">
+<button class="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-4 py-2 rounded-lg text-sm font-semibold transition-colors">
+<span class="material-symbols-outlined text-lg">refresh</span>
+                            Refresh
+                        </button>
+<button class="flex items-center gap-2 bg-primary hover:bg-primary/90 text-white px-5 py-2 rounded-lg text-sm font-semibold shadow-lg shadow-primary/20 transition-all">
+<span class="material-symbols-outlined text-lg">add_circle</span>
+                            New Schedule
+                        </button>
+</div>
+</div>
+<!-- Quick Actions / Filters -->
+<div class="flex flex-wrap gap-4">
+<button class="flex flex-col items-center justify-center gap-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 w-32 hover:border-primary transition-colors group">
+<div class="size-10 rounded-full bg-primary/10 text-primary flex items-center justify-center group-hover:bg-primary group-hover:text-white transition-colors">
+<span class="material-symbols-outlined">add</span>
+</div>
+<span class="text-xs font-semibold">New</span>
+</button>
+<button class="flex flex-col items-center justify-center gap-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 w-32 hover:border-primary transition-colors group">
+<div class="size-10 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-500 flex items-center justify-center group-hover:bg-primary group-hover:text-white transition-colors">
+<span class="material-symbols-outlined">filter_list</span>
+</div>
+<span class="text-xs font-semibold">Filter</span>
+</button>
+<button class="flex flex-col items-center justify-center gap-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 w-32 hover:border-primary transition-colors group">
+<div class="size-10 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-500 flex items-center justify-center group-hover:bg-primary group-hover:text-white transition-colors">
+<span class="material-symbols-outlined">download</span>
+</div>
+<span class="text-xs font-semibold">Export</span>
+</button>
+</div>
+<!-- Schedules Table Container -->
+<div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800">
+<th class="px-6 py-4 text-xs font-bold uppercase tracking-wider text-slate-500">Job ID</th>
+<th class="px-6 py-4 text-xs font-bold uppercase tracking-wider text-slate-500">Description</th>
+<th class="px-6 py-4 text-xs font-bold uppercase tracking-wider text-slate-500">Task</th>
+<th class="px-6 py-4 text-xs font-bold uppercase tracking-wider text-slate-500">Type</th>
+<th class="px-6 py-4 text-xs font-bold uppercase tracking-wider text-slate-500">Params</th>
+<th class="px-6 py-4 text-xs font-bold uppercase tracking-wider text-slate-500">Interface</th>
+<th class="px-6 py-4 text-xs font-bold uppercase tracking-wider text-slate-500">User</th>
+<th class="px-6 py-4 text-xs font-bold uppercase tracking-wider text-slate-500">Created</th>
+<th class="px-6 py-4 text-xs font-bold uppercase tracking-wider text-slate-500">Status</th>
+<th class="px-6 py-4 text-xs font-bold uppercase tracking-wider text-slate-500 text-right">Actions</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+<!-- Row 1 -->
+<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
+<td class="px-6 py-4 text-sm font-mono text-slate-400">#JOB-001</td>
+<td class="px-6 py-4 text-sm font-medium">Data Sync</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">Sync_Database</td>
+<td class="px-6 py-4 text-sm">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300">Recurring</span>
+</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400 font-mono">db_prod_01</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">REST API</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">admin@kaka.ai</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">Oct 27, 09:00</td>
+<td class="px-6 py-4 text-sm">
+<span class="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold">
+<span class="size-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                            Active
+                                        </span>
+</td>
+<td class="px-6 py-4 text-right">
+<div class="flex items-center justify-end gap-3">
+<button class="text-amber-500 hover:text-amber-600 font-semibold text-xs uppercase tracking-tight">Pause</button>
+<button class="text-red-500 hover:text-red-600 font-semibold text-xs uppercase tracking-tight">Delete</button>
+</div>
+</td>
+</tr>
+<!-- Row 2 -->
+<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
+<td class="px-6 py-4 text-sm font-mono text-slate-400">#JOB-002</td>
+<td class="px-6 py-4 text-sm font-medium">Cleanup</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">Log_Purge</td>
+<td class="px-6 py-4 text-sm">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-300">Scheduled</span>
+</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400 font-mono">max_age:30d</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">CLI</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">system_agent</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">Oct 27, 10:30</td>
+<td class="px-6 py-4 text-sm">
+<span class="flex items-center gap-1.5 text-slate-400 dark:text-slate-500 font-semibold">
+<span class="size-2 rounded-full bg-slate-300 dark:bg-slate-600"></span>
+                                            Paused
+                                        </span>
+</td>
+<td class="px-6 py-4 text-right">
+<div class="flex items-center justify-end gap-3">
+<button class="text-primary hover:text-primary/80 font-semibold text-xs uppercase tracking-tight">Resume</button>
+<button class="text-red-500 hover:text-red-600 font-semibold text-xs uppercase tracking-tight">Delete</button>
+</div>
+</td>
+</tr>
+<!-- Row 3 -->
+<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
+<td class="px-6 py-4 text-sm font-mono text-slate-400">#JOB-003</td>
+<td class="px-6 py-4 text-sm font-medium">Report Gen</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">Monthly_Analytics</td>
+<td class="px-6 py-4 text-sm">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-300">One-time</span>
+</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400 font-mono">format:pdf</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">WebHook</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">manager_01</td>
+<td class="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">Oct 27, 11:15</td>
+<td class="px-6 py-4 text-sm">
+<span class="flex items-center gap-1.5 text-blue-500 dark:text-blue-400 font-semibold">
+<span class="size-2 rounded-full bg-blue-500"></span>
+                                            Completed
+                                        </span>
+</td>
+<td class="px-6 py-4 text-right">
+<div class="flex items-center justify-end gap-3">
+<button class="text-slate-400 hover:text-slate-500 font-semibold text-xs uppercase tracking-tight">Details</button>
+<button class="text-red-500 hover:text-red-600 font-semibold text-xs uppercase tracking-tight">Delete</button>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="px-6 py-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+<p class="text-sm text-slate-500">Showing 3 of 12 active schedules</p>
+<div class="flex gap-2">
+<button class="p-1 rounded bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-400 hover:text-slate-600 disabled:opacity-50" disabled="">
+<span class="material-symbols-outlined">chevron_left</span>
+</button>
+<button class="p-1 rounded bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-400 hover:text-slate-600">
+<span class="material-symbols-outlined">chevron_right</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Subtle Informational Banner -->
+<div class="p-6 rounded-xl bg-primary/5 border border-primary/20 flex items-center gap-4">
+<div class="size-12 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-3xl">info</span>
+</div>
+<div>
+<h4 class="font-bold text-slate-900 dark:text-slate-100">Schedule Optimization</h4>
+<p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">Automated schedules are synchronized with global server time (UTC). Use the interface selection to define external triggers.</p>
+</div>
+<button class="ml-auto text-primary text-sm font-semibold hover:underline">Learn more</button>
+</div>
+</div>
+</main>
+</div>
+<!-- Floating Action Button for Mobile / Quick Access -->
+<button class="fixed bottom-8 right-8 size-14 rounded-full bg-primary text-white shadow-2xl flex items-center justify-center hover:scale-110 transition-transform active:scale-95">
+<span class="material-symbols-outlined text-3xl">add</span>
+</button>
+</body></html>

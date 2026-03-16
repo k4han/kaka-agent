@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Kaka-Agent Dashboard Chat</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#1152d4",
+                        "background-light": "#f6f6f8",
+                        "background-dark": "#101622",
+                    },
+                    fontFamily: {
+                        "display": ["Inter"]
+                    },
+                    borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px"},
+                },
+            },
+        }
+    </script>
+</head>
+<body class="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 overflow-hidden">
+<div class="flex h-screen w-full">
+<!-- Sidebar Navigation -->
+<aside class="w-64 flex-shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-background-dark flex flex-col justify-between p-4">
+<div class="flex flex-col gap-6">
+<!-- Branding -->
+<div class="flex items-center gap-3 px-2">
+<div class="rounded-lg bg-primary/20 p-2 flex items-center justify-center">
+<span class="material-symbols-outlined text-primary">smart_toy</span>
+</div>
+<div class="flex flex-col">
+<h1 class="text-base font-bold leading-tight">Kaka-Agent</h1>
+<p class="text-slate-500 dark:text-slate-400 text-xs">Admin Panel</p>
+</div>
+</div>
+<!-- Nav Links -->
+<nav class="flex flex-col gap-1">
+<a class="flex items-center gap-3 px-3 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors" href="#">
+<span class="material-symbols-outlined text-[22px]">dashboard</span>
+<span class="text-sm font-medium">Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors" href="#">
+<span class="material-symbols-outlined text-[22px]">bar_chart</span>
+<span class="text-sm font-medium">Analytics</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 bg-primary/10 text-primary rounded-lg" href="#">
+<span class="material-symbols-outlined text-[22px] fill-1">chat_bubble</span>
+<span class="text-sm font-semibold">Chat</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors" href="#">
+<span class="material-symbols-outlined text-[22px]">group</span>
+<span class="text-sm font-medium">Users</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors" href="#">
+<span class="material-symbols-outlined text-[22px]">settings</span>
+<span class="text-sm font-medium">Settings</span>
+</a>
+</nav>
+</div>
+<!-- Profile Section -->
+<div class="flex items-center gap-3 p-2 border-t border-slate-200 dark:border-slate-800 pt-4">
+<div class="h-10 w-10 rounded-full bg-slate-300 dark:bg-slate-700" data-alt="User profile avatar placeholder" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuCmkIynuvM6NMSCnUUT1yZFixntFNYq8ugRgvxNeYaNZ0-m5rxNXzA_E6hOuMfY09Y7EvofSrn_6Qk5nKPpYGMJmS-8DP0KqChDawSyrIatYRVq3TZ4hqbep-QUljfeBCe5BDO9eA-verg8-uuMg8GcejIvxf9UvqsycU7FPA-mhIufyR_z3JgZpQ1va3r69UYUW_IVTpIvhaosWOxlF3GI2sWftyTDIl7_mX1tzjqCo7LvM8dE-iyQ6xXsCwun8t8J4pr3zJf4Pg0');"></div>
+<div class="flex flex-col">
+<p class="text-sm font-medium">Alex Admin</p>
+<p class="text-xs text-slate-500">Superuser</p>
+</div>
+</div>
+</aside>
+<!-- Main Content Area -->
+<main class="flex-1 flex flex-col min-w-0 bg-slate-50 dark:bg-background-dark/50">
+<!-- Header -->
+<header class="h-16 flex items-center justify-between px-6 bg-white dark:bg-background-dark border-b border-slate-200 dark:border-slate-800">
+<div class="flex items-center gap-4">
+<div class="text-primary">
+<span class="material-symbols-outlined">forum</span>
+</div>
+<div>
+<h2 class="text-sm font-bold">Admin Chat</h2>
+<p class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Session #8291</p>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<button class="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-500">
+<span class="material-symbols-outlined text-[20px]">info</span>
+</button>
+<button class="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-500">
+<span class="material-symbols-outlined text-[20px]">more_vert</span>
+</button>
+</div>
+</header>
+<!-- Chat Area -->
+<div class="flex-1 overflow-y-auto p-6 flex flex-col gap-6">
+<!-- AI Message -->
+<div class="flex items-start gap-3 max-w-3xl">
+<div class="h-8 w-8 rounded-lg bg-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-white text-[18px]">bolt</span>
+</div>
+<div class="flex flex-col gap-1">
+<div class="flex items-center gap-2">
+<span class="text-xs font-bold text-slate-500">Kaka-AI</span>
+<span class="text-[10px] text-slate-400">10:45 AM</span>
+</div>
+<div class="bg-white dark:bg-slate-800 p-4 rounded-xl rounded-tl-none border border-slate-200 dark:border-slate-700 shadow-sm text-sm leading-relaxed">
+                            Hello! I have successfully indexed the requested files. I'm ready to help you analyze the quarterly growth data from DOCUMENT_1. How can I assist you today?
+                        </div>
+</div>
+</div>
+<!-- User Message -->
+<div class="flex items-start gap-3 max-w-3xl self-end flex-row-reverse">
+<div class="h-8 w-8 rounded-lg bg-slate-200 dark:bg-slate-700 flex items-center justify-center shrink-0 overflow-hidden">
+<img class="h-full w-full object-cover" data-alt="User avatar profile picture" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCUYBV-fi_csdicsKUgfQixwtaNkqaTCnI5xdYtISBpp5Tc3R8ONwHxmsMX9ZpXy88NnZntBRsbuttts-PoOOljhooEvcuNbn2R5f2gtimS2t4idde1d30TWg_1hwcDgZvdXQ_WpbTojvrZV__C1J2DR8xvWXa3X8ipIA6gJlaHFoS8Mysyu8hpV1z082ruyZPMGvCQ1hMQ1TJ_GtSoCwZj1axSM5Uu9snqEOaijJmX0F-pe129sVQT5QPvrWcCebTUPDhdu0SoDTU"/>
+</div>
+<div class="flex flex-col gap-1 items-end">
+<div class="flex items-center gap-2">
+<span class="text-[10px] text-slate-400">10:46 AM</span>
+<span class="text-xs font-bold text-slate-500">Admin</span>
+</div>
+<div class="bg-primary text-white p-4 rounded-xl rounded-tr-none shadow-sm text-sm leading-relaxed">
+                            Can you summarize the key findings from DOCUMENT_1 regarding revenue and churn?
+                        </div>
+</div>
+</div>
+<!-- Tool Call Visualization -->
+<div class="flex flex-col gap-3 max-w-2xl ml-11">
+<details class="group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm" open="">
+<summary class="list-none cursor-pointer p-3 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-primary text-[20px]">construction</span>
+<span class="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">Tool Call: analyze_document</span>
+</div>
+<span class="material-symbols-outlined text-slate-400 group-open:rotate-180 transition-transform">expand_more</span>
+</summary>
+<div class="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-950">
+<pre class="text-[12px] font-mono text-slate-600 dark:text-slate-400 overflow-x-auto">{
+  "status": "success",
+  "document_id": "DOC_1",
+  "findings": {
+    "revenue_growth": "15% YoY",
+    "churn_rate": "Reduced by 2.4%",
+    "active_users": 12450
+  },
+  "confidence": 0.98
+}</pre>
+</div>
+</details>
+</div>
+<!-- AI Message with analysis -->
+<div class="flex items-start gap-3 max-w-3xl">
+<div class="h-8 w-8 rounded-lg bg-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-white text-[18px]">bolt</span>
+</div>
+<div class="flex flex-col gap-1">
+<div class="flex items-center gap-2">
+<span class="text-xs font-bold text-slate-500">Kaka-AI</span>
+<span class="text-[10px] text-slate-400">10:46 AM</span>
+</div>
+<div class="bg-white dark:bg-slate-800 p-4 rounded-xl rounded-tl-none border border-slate-200 dark:border-slate-700 shadow-sm text-sm leading-relaxed">
+                            Based on my analysis of DOCUMENT_1, here are the key findings:
+                            <ul class="mt-2 space-y-2 list-disc ml-4">
+<li><strong>Revenue:</strong> There was a significant 15% year-over-year growth.</li>
+<li><strong>Retention:</strong> Churn has been reduced by 2.4% compared to the previous quarter.</li>
+<li><strong>Engagement:</strong> Total active users reached a peak of 12,450.</li>
+</ul>
+                            Would you like me to generate a detailed report or visualize these trends?
+                        </div>
+</div>
+</div>
+</div>
+<!-- Chat Input Area -->
+<footer class="p-4 bg-white dark:bg-background-dark border-t border-slate-200 dark:border-slate-800">
+<div class="max-w-4xl mx-auto">
+<div class="relative flex items-end gap-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2 focus-within:border-primary transition-all">
+<button class="p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-lg text-slate-500">
+<span class="material-symbols-outlined">attach_file</span>
+</button>
+<textarea class="flex-1 bg-transparent border-none focus:ring-0 text-sm py-2 resize-none max-h-32 min-h-[40px] text-slate-900 dark:text-slate-100 placeholder-slate-400" placeholder="Ask Kaka-Agent anything..." rows="1"></textarea>
+<button class="p-2 bg-primary text-white rounded-lg hover:opacity-90 transition-opacity flex items-center justify-center">
+<span class="material-symbols-outlined">send</span>
+</button>
+</div>
+<p class="text-[10px] text-center text-slate-400 mt-2">
+                        Kaka-Agent can make mistakes. Verify important information.
+                    </p>
+</div>
+</footer>
+</main>
+</div>
+</body></html>

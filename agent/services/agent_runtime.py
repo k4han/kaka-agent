@@ -16,20 +16,13 @@ class AgentRuntimeProvider:
         self._facades: Dict[AgentType, AgentFacade] = {}
 
     def _get_defaults(self) -> tuple[str | None, str | None, str]:
-        default_model = (
-            self._config_store.get("agent.default_model")
-            or self._config_store.get("default_model")
-        )
-        default_provider = (
-            self._config_store.get("agent.default_provider")
-            or self._config_store.get("default_provider")
-        )
+        default_model = self._config_store.get("agent.default_model")
+        default_provider = self._config_store.get("agent.default_provider")
         if not default_provider and isinstance(default_model, str) and "/" in default_model:
             default_provider = default_model.split("/", 1)[0]
 
         raw_working_dir = (
             self._config_store.get("agent.working_dir")
-            or self._config_store.get("working_dir")
             or str(Path.home() / "kaka-agent")
         )
         # Resolve working_dir with proper path handling for both Unix-style (~) and Windows paths

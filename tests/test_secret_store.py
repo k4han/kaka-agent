@@ -1,98 +1,107 @@
-"""Unit tests for SecretStore."""
+"""Unit tests for ConfigStore (replacement for old SecretStore tests).
+
+Validates that the unified ConfigStore handles sensitive data correctly.
+"""
 
 import os
 import tempfile
-from unittest.mock import MagicMock
 
 import pytest
 
-from agent.services.secret_store import SecretStore
+from agent.services.config_store import ConfigStore
 
 
 @pytest.fixture
-def secret_store():
-    """Create a temporary SecretStore."""
+def config_store():
+    """Create a temporary ConfigStore."""
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
 
-    store = SecretStore(db_path=db_path)
+    store = ConfigStore(db_path=db_path)
     yield store
 
-    # Cleanup
     try:
         os.remove(db_path)
     except OSError:
         pass
 
 
-def test_crud_operations(secret_store):
+def test_crud_operations(config_store):
     """Test Create, Read, Update, Delete."""
     # Set
-    secret_store.set("test.key", "secret_value")
-    secret_store.set("test.int", 123)
-    secret_store.set("test.dict", {"a": 1})
+    config_store.set("test.key", "secret_value")
+    config_store.set("test.int", 123)
+    config_store.set("test.dict", {"a": 1})
 
     # Get
-    assert secret_store.get("test.key") == "secret_value"
-    assert secret_store.get("test.int") == 123
-    assert secret_store.get("test.dict") == {"a": 1}
-    assert secret_store.get("non.existent") is None
-    assert secret_store.get("non.existent", "default") == "default"
+    assert config_store.get("test.key") == "secret_value"
+    assert config_store.get("test.int") == 123
+    assert config_store.get("test.dict") == {"a": 1}
+    assert config_store.get("non.existent") is None
+    assert config_store.get("non.existent", "default") == "default"
 
     # Update
-    secret_store.set("test.key", "new_value")
-    assert secret_store.get("test.key") == "new_value"
+    config_store.set("test.key", "new_value")
+    assert config_store.get("test.key") == "new_value"
 
     # Delete
-    secret_store.delete("test.key")
-    assert secret_store.get("test.key") is None
+    config_store.delete("test.key")
+    assert config_store.get("test.key") is None
 
 
-def test_list_operations(secret_store):
+def test_list_operations(config_store):
     """Test using lists with set and get."""
     data = [{"id": 1}, {"id": 2}]
-    secret_store.set("test.list", data)
+    config_store.set("test.list", data)
 
-    result = secret_store.get("test.list")
+    result = config_store.get("test.list")
     assert result == data
     assert isinstance(result, list)
 
     # Test empty default
-    assert secret_store.get("non.existent", []) == []
+    assert config_store.get("non.existent", []) == []
 
 
-def test_data_persistence(secret_store):
+def test_data_persistence(config_store):
     """Test data persists after closing connection."""
-    secret_store.set("persist.key", "persistent")
+    config_store.set("persist.key", "persistent")
 
     # Re-open with same path
-    new_store = SecretStore(db_path=secret_store.db_path)
+    new_store = ConfigStore(db_path=config_store._db_path)
     assert new_store.get("persist.key") == "persistent"
 
 
-def test_migration(secret_store):
-    """Test migration from ConfigStore."""
-    # Setup mock migrate_data
-    migrate_data = {
-        "auth": {"jwt_secret": "old_secret"},
-        "paired_channels": {"telegram": [{"id": 1}]}
-    }
+def test_sensitive_detection(config_store):
+    """Test that sensitive keys are properly detected."""
+    assert config_store.is_sensitive("auth.jwt_secret") is True
+    assert config_store.is_sensitive("bots.telegram.token") is True
+    assert config_store.is_sensitive("agent.providers.zai.api_key") is True
+    assert config_store.is_sensitive("paired_channels.telegram") is True
+    assert config_store.is_sensitive("agent.default_model") is False
+    assert config_store.is_sensitive("dashboard.host") is False
 
-    mock_saver = MagicMock()
 
-    # Run migration explicitly passing data and saver
-    secret_store.start(migrate_data=migrate_data, config_saver=mock_saver)
+def test_get_all_masks_sensitive(config_store):
+    """Test that get_all() masks sensitive values."""
+    config_store.set("auth.jwt_secret", "super-secret")
+    config_store.set("dashboard.host", "localhost")
 
-    # Check if migrated
-    assert secret_store.get("auth.jwt_secret") == "old_secret"
-    # Check if paired_channels logic works (it iterates over keys in paired_channels dict)
-    # The code does:
-    # full_config = config_store.get_all()
-    # paired_channels = full_config.get("paired_channels", {})
-    # for channel in paired_channels: sensitive_keys.append(f"paired_channels.{channel}")
+    result = config_store.get_all()
+    assert result["auth"]["jwt_secret"] == "***"
+    assert result["dashboard"]["host"] == "localhost"
 
-    # So "paired_channels.telegram" should be migrated
-    assert secret_store.get("paired_channels.telegram") == [{"id": 1}]
 
-    # Verify saver was called
-    mock_saver.assert_called_once()
+def test_section_operations(config_store):
+    """Test section get/set."""
+    config_store.set("agent.providers", {
+        "zai": {"type": "builtin", "models": ["glm-4.7-flash"]},
+        "google": {"type": "builtin", "models": ["gemini-2.5-flash"]},
+    })
+
+    section = config_store.get("agent.providers")
+    assert "zai" in section
+    assert "google" in section
+    assert section["zai"]["models"] == ["glm-4.7-flash"]
+
+    # Individual key should work too
+    assert config_store.get("agent.providers.zai.type") == "builtin"

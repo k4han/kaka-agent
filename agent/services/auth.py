@@ -12,7 +12,7 @@ from typing import Optional
 import jwt
 
 from agent.config import settings
-from agent.services.secret_store import SecretStore
+from agent.services.config_store import ConfigStore
 from agent.services.user_store import UserStore
 
 logger = logging.getLogger(__name__)
@@ -22,11 +22,11 @@ class AuthService:
     """Dashboard authentication management.
 
     - Depends on UserStore for password verification
-    - JWT secret stored at ``auth.jwt_secret`` in SecretStore
+    - JWT secret stored at ``auth.jwt_secret`` in ConfigStore
     """
 
-    def __init__(self, secret_store: SecretStore, user_store: UserStore):
-        self._secrets = secret_store
+    def __init__(self, config_store: ConfigStore, user_store: UserStore):
+        self._config = config_store
         self._users = user_store
         self._ensure_defaults()
 
@@ -38,14 +38,14 @@ class AuthService:
 
     def _ensure_defaults(self) -> None:
         """Initialize JWT secret if not exists."""
-        if not self._secrets.get("auth.jwt_secret"):
-            self._secrets.set("auth.jwt_secret", secrets.token_hex(32))
+        if not self._config.get("auth.jwt_secret"):
+            self._config.set("auth.jwt_secret", secrets.token_hex(32))
 
     # ── Properties ───────────────────────────────────────────
 
     @property
     def _jwt_secret(self) -> str:
-        return self._secrets.get("auth.jwt_secret", "")
+        return self._config.get("auth.jwt_secret", "")
 
     # ── Rate Limiting ────────────────────────────────────────
 

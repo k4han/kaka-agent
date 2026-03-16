@@ -6,7 +6,6 @@ from agent.providers.registry import ProviderRegistry
 from agent.providers.specs import get_builtin_provider_specs
 from agent.services.config_store import ConfigStore
 from agent.services.provider import services
-from agent.services.secret_store import SecretStore
 
 
 # ---------------------------------------------------------------------------
@@ -14,11 +13,9 @@ from agent.services.secret_store import SecretStore
 # ---------------------------------------------------------------------------
 
 
-def _make_stores(tmp_path):
-    config_store = ConfigStore(config_dir=str(tmp_path / "config"))
-    secret_store = SecretStore(db_path=str(tmp_path / "data" / "secrets.db"))
-    config_store.set_secret_store(secret_store)
-    return config_store, secret_store
+def _make_store(tmp_path):
+    db_path = str(tmp_path / "data" / "config.db")
+    return ConfigStore(db_path=db_path)
 
 
 # ---------------------------------------------------------------------------
@@ -57,7 +54,7 @@ def test_registry_no_config_store_dashboard_catalog_is_empty():
 
 
 def test_registry_merges_builtin_provider_with_runtime_map(tmp_path):
-    config_store, secret_store = _make_stores(tmp_path)
+    config_store = _make_store(tmp_path)
     config_store.set(
         "agent.providers",
         {
@@ -82,7 +79,7 @@ def test_registry_merges_builtin_provider_with_runtime_map(tmp_path):
 
 def test_registry_runtime_map_is_single_source_of_truth(tmp_path):
     """When a runtime map exists, only providers in it are returned (minus disabled)."""
-    config_store, _ = _make_stores(tmp_path)
+    config_store = _make_store(tmp_path)
     config_store.set(
         "agent.providers",
         {
@@ -106,7 +103,7 @@ def test_registry_runtime_map_is_single_source_of_truth(tmp_path):
 
 
 def test_registry_disabled_provider_excluded(tmp_path):
-    config_store, _ = _make_stores(tmp_path)
+    config_store = _make_store(tmp_path)
     config_store.set(
         "agent.providers",
         {
@@ -144,7 +141,7 @@ def test_registry_load_api_key_returns_none_without_config_store():
 
 
 def test_registry_load_api_key_returns_stored_value(tmp_path):
-    config_store, _ = _make_stores(tmp_path)
+    config_store = _make_store(tmp_path)
     config_store.set("agent.providers.zai.api_key", "my-secret-key")
 
     registry = ProviderRegistry(config_store=config_store)
@@ -152,7 +149,7 @@ def test_registry_load_api_key_returns_stored_value(tmp_path):
 
 
 def test_registry_load_api_key_returns_none_for_empty_value(tmp_path):
-    config_store, _ = _make_stores(tmp_path)
+    config_store = _make_store(tmp_path)
     config_store.set("agent.providers.zai.api_key", "   ")
 
     registry = ProviderRegistry(config_store=config_store)
@@ -166,7 +163,6 @@ def test_registry_load_api_key_returns_none_for_empty_value(tmp_path):
 
 def test_registry_invalidate_cache_resets_to_none():
     registry = ProviderRegistry(config_store=None)
-    # Manually populate cache to simulate stale state
     registry._cache = {"zai": {"models": ["old-model"]}}
     assert registry._cache is not None
 
@@ -180,7 +176,7 @@ def test_registry_invalidate_cache_resets_to_none():
 
 
 def test_registry_dashboard_catalog_returns_configured_models(tmp_path):
-    config_store, _ = _make_stores(tmp_path)
+    config_store = _make_store(tmp_path)
     config_store.set(
         "agent.providers",
         {
@@ -204,7 +200,7 @@ def test_registry_dashboard_catalog_returns_configured_models(tmp_path):
 
 
 def test_registry_dashboard_options_returns_string_list(tmp_path):
-    config_store, _ = _make_stores(tmp_path)
+    config_store = _make_store(tmp_path)
     config_store.set(
         "agent.providers",
         {

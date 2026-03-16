@@ -3,13 +3,14 @@
 from fastapi import APIRouter, HTTPException
 
 from agent.services.bot_manager import BotManager, BotStatus
+from agent.services.bot_registry import KNOWN_FACTORIES
+from agent.services.config_store import ConfigStore
 from agent.services.provider import services
 
 from ..schemas import BotActionResponse
 
 router = APIRouter(tags=["bots"])
 
-# Context values set by create_dashboard_app() when including router
 _working_dir = None
 
 
@@ -21,12 +22,30 @@ def configure(provider=None, model=None, working_dir=None):
 
 @router.get("")
 async def list_bots():
-    """List all registered bots and their status."""
+    """List all known bot types and their status."""
     bot_manager = services.get(BotManager)
-    bots = bot_manager.get_all_status()
-    return {
-        "bots": [info.to_dict() for info in bots.values()]
-    }
+    config_store = services.get(ConfigStore)
+    registered = bot_manager.get_all_status()
+
+    result = []
+    for name in KNOWN_FACTORIES:
+        if name in registered:
+            entry = registered[name].to_dict()
+        else:
+            entry = {"name": name, "status": "stopped", "error": None, "started_at": None, "message_count": 0}
+        entry["token_configured"] = bool(config_store.get(f"bots.{name}.token", ""))
+        entry["enabled"] = bool(config_store.get(f"bots.{name}.enabled", False))
+        result.append(entry)
+
+    # Include any registered bots not in KNOWN_FACTORIES
+    for name, info in registered.items():
+        if name not in KNOWN_FACTORIES:
+            entry = info.to_dict()
+            entry["token_configured"] = bool(config_store.get(f"bots.{name}.token", ""))
+            entry["enabled"] = bool(config_store.get(f"bots.{name}.enabled", False))
+            result.append(entry)
+
+    return {"bots": result}
 
 
 @router.get("/{name}")
@@ -42,16 +61,28 @@ async def get_bot_status(name: str):
 @router.post("/{name}/start", response_model=BotActionResponse)
 async def start_bot(name: str):
     """Start a registered bot."""
+    from agent.interfaces.profiles import DISCORD_PROFILE, TELEGRAM_PROFILE
+    from agent.services.agent_runtime import AgentRuntimeProvider
+
     bot_manager = services.get(BotManager)
+    config_store = services.get(ConfigStore)
+    runtime_provider = services.get(AgentRuntimeProvider)
+
+    profile_map = {"telegram": TELEGRAM_PROFILE, "discord": DISCORD_PROFILE}
 
     try:
-        # Ensure bot is registered (BotManager handles factory selection + token lookup)
         bot_manager.register(
             name,
             working_dir=_working_dir,
+            facade=runtime_provider.get_default_facade(),
+            interface_profile=profile_map.get(name),
         )
 
         info = await bot_manager.start(name)
+
+        if info.status == BotStatus.RUNNING:
+            config_store.set(f"bots.{name}.enabled", True)
+
         return BotActionResponse(
             name=name,
             status=info.status.value,
@@ -68,8 +99,10 @@ async def start_bot(name: str):
 async def stop_bot(name: str):
     """Stop a running bot."""
     bot_manager = services.get(BotManager)
+    config_store = services.get(ConfigStore)
     try:
         info = await bot_manager.stop(name)
+        config_store.set(f"bots.{name}.enabled", False)
         return BotActionResponse(
             name=name,
             status=info.status.value,

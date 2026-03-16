@@ -8,7 +8,6 @@ from agent.services.event_bus import Event, EventBus
 from agent.services.pairing import PairingService
 from agent.services.provider import ServiceProvider, services
 from agent.services.scheduler import SchedulerService
-from agent.services.secret_store import SecretStore
 
 __all__ = [
     "ServiceProvider",
@@ -16,7 +15,6 @@ __all__ = [
     "AuthService",
     "PairingService",
     "ConfigStore",
-    "SecretStore",
     "BotManager",
     "BotRegistry",
     "BotStatus",

@@ -65,7 +65,7 @@ class TelegramBot(BaseMessengerBot):
             working_dir: Working directory
             recursion_limit: Max recursion for agent
             config_store: Injected ConfigStore instance
-            secret_store: Injected SecretStore instance
+            secret_store: Deprecated, ignored. Kept for backward compat.
             pairing_service: Injected PairingService instance
             event_bus: Injected EventBus instance
             interface_profile: Optional InterfaceProfile for tool filtering

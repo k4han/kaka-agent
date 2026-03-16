@@ -365,18 +365,20 @@
                             </div>
                             <div class="bot-actions">
                                 <button class="btn btn-success" @click="startBot(bot.name)"
-                                    :disabled="bot.status === 'running' || bot.status === 'starting'">Start</button>
+                                    :disabled="bot.status === 'running' || bot.status === 'starting' || !bot.token_configured"
+                                    :title="!bot.token_configured ? 'Cấu hình token trước trong Config' : ''">Start</button>
                                 <button class="btn btn-danger" @click="stopBot(bot.name)"
                                     :disabled="bot.status === 'stopped' || bot.status === 'stopping'">Stop</button>
                                 <button class="btn btn-secondary" @click="restartBot(bot.name)"
                                     :disabled="bot.status !== 'running'">Restart</button>
                             </div>
+                            <div class="bot-error" x-show="!bot.token_configured && bot.status === 'stopped'"
+                                style="color: var(--warning, #f59e0b);">
+                                Chưa cấu hình token. Vào Config để nhập token trước.
+                            </div>
                             <div class="bot-error" x-show="bot.error" x-text="bot.error"></div>
                         </div>
                     </template>
-                    <div x-show="bots.length === 0" class="empty-state-large">
-                        <p>No bots registered. Configure tokens in the Config page first.</p>
-                    </div>
                 </div>
             </div>
 
@@ -554,6 +556,52 @@
                                 @click="saveConfigKey('bots.telegram.token', configForm.telegramToken)">Save</button>
                         </div>
                     </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
+                                <input type="checkbox" :checked="configForm.telegramEnabled"
+                                    @change="toggleBotEnabled('telegram', $event.target.checked)">
+                                <span x-text="configForm.telegramEnabled ? 'Enabled — tự động start khi khởi động' : 'Disabled — không tự start'"></span>
+                            </label>
+                        </div>
+                    </div>
+                    <details style="margin-top:8px;">
+                        <summary style="cursor:pointer;color:var(--text-muted,#888);font-size:.875rem;">Trim Settings</summary>
+                        <div style="padding-top:12px;">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
+                                        <input type="checkbox" x-model="configForm.telegramTrimEnabled"
+                                            @change="saveConfigKey('bots.telegram.trim.enabled', configForm.telegramTrimEnabled)">
+                                        <span>Bật trim context (giới hạn token gửi lên LLM)</span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="form-row form-row-2">
+                                <div class="form-group">
+                                    <label>Max Tokens</label>
+                                    <input type="number" x-model.number="configForm.telegramTrimMaxTokens" min="1000" step="1000">
+                                </div>
+                                <div class="form-group form-group-action">
+                                    <button class="btn btn-primary"
+                                        @click="saveConfigKey('bots.telegram.trim.max_tokens', configForm.telegramTrimMaxTokens)">Save</button>
+                                </div>
+                            </div>
+                            <div class="form-row form-row-2">
+                                <div class="form-group">
+                                    <label>Trim Strategy</label>
+                                    <select x-model="configForm.telegramTrimStrategy">
+                                        <option value="last">last — giữ tin nhắn gần nhất</option>
+                                        <option value="first">first — giữ tin nhắn đầu tiên</option>
+                                    </select>
+                                </div>
+                                <div class="form-group form-group-action">
+                                    <button class="btn btn-primary"
+                                        @click="saveConfigKey('bots.telegram.trim.strategy', configForm.telegramTrimStrategy)">Save</button>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
                 </div>
 
                 <div class="section-card">
@@ -569,6 +617,52 @@
                                 @click="saveConfigKey('bots.discord.token', configForm.discordToken)">Save</button>
                         </div>
                     </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
+                                <input type="checkbox" :checked="configForm.discordEnabled"
+                                    @change="toggleBotEnabled('discord', $event.target.checked)">
+                                <span x-text="configForm.discordEnabled ? 'Enabled — tự động start khi khởi động' : 'Disabled — không tự start'"></span>
+                            </label>
+                        </div>
+                    </div>
+                    <details style="margin-top:8px;">
+                        <summary style="cursor:pointer;color:var(--text-muted,#888);font-size:.875rem;">Trim Settings</summary>
+                        <div style="padding-top:12px;">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
+                                        <input type="checkbox" x-model="configForm.discordTrimEnabled"
+                                            @change="saveConfigKey('bots.discord.trim.enabled', configForm.discordTrimEnabled)">
+                                        <span>Bật trim context (giới hạn token gửi lên LLM)</span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="form-row form-row-2">
+                                <div class="form-group">
+                                    <label>Max Tokens</label>
+                                    <input type="number" x-model.number="configForm.discordTrimMaxTokens" min="1000" step="1000">
+                                </div>
+                                <div class="form-group form-group-action">
+                                    <button class="btn btn-primary"
+                                        @click="saveConfigKey('bots.discord.trim.max_tokens', configForm.discordTrimMaxTokens)">Save</button>
+                                </div>
+                            </div>
+                            <div class="form-row form-row-2">
+                                <div class="form-group">
+                                    <label>Trim Strategy</label>
+                                    <select x-model="configForm.discordTrimStrategy">
+                                        <option value="last">last — giữ tin nhắn gần nhất</option>
+                                        <option value="first">first — giữ tin nhắn đầu tiên</option>
+                                    </select>
+                                </div>
+                                <div class="form-group form-group-action">
+                                    <button class="btn btn-primary"
+                                        @click="saveConfigKey('bots.discord.trim.strategy', configForm.discordTrimStrategy)">Save</button>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
                 </div>
 
                 <div class="section-card">
@@ -587,6 +681,80 @@
                         <div class="form-group form-group-action">
                             <button class="btn btn-primary"
                                 @click="saveConfigKey('agent.default_model', configForm.defaultModel)">Save</button>
+                        </div>
+                    </div>
+                    <div class="form-row form-row-2">
+                        <div class="form-group">
+                            <label>Working Directory</label>
+                            <input type="text" x-model="configForm.workingDir" placeholder="~/kaka-agent">
+                        </div>
+                        <div class="form-group form-group-action">
+                            <button class="btn btn-primary"
+                                @click="saveConfigKey('agent.working_dir', configForm.workingDir)">Save</button>
+                        </div>
+                    </div>
+                    <div class="form-row form-row-2">
+                        <div class="form-group">
+                            <label>Recursion Limit</label>
+                            <input type="number" x-model.number="configForm.recursionLimit" min="10" max="1000" step="10">
+                        </div>
+                        <div class="form-group form-group-action">
+                            <button class="btn btn-primary"
+                                @click="saveConfigKey('agent.recursion_limit', configForm.recursionLimit)">Save</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section-card">
+                    <h3>System <span style="font-size:.75rem;font-weight:normal;color:var(--text-muted,#888);">— một số thay đổi cần restart</span></h3>
+                    <div class="form-row form-row-2">
+                        <div class="form-group">
+                            <label>ACP Enabled <span style="font-size:.75rem;color:var(--text-muted,#888);">(cần restart)</span></label>
+                            <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
+                                <input type="checkbox" x-model="configForm.acpEnabled"
+                                    @change="saveConfigKey('acp.enabled', configForm.acpEnabled)">
+                                <span x-text="configForm.acpEnabled ? 'Enabled' : 'Disabled'"></span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="form-row form-row-2">
+                        <div class="form-group">
+                            <label>Dashboard Host <span style="font-size:.75rem;color:var(--text-muted,#888);">(cần restart)</span></label>
+                            <input type="text" x-model="configForm.dashboardHost" placeholder="localhost">
+                        </div>
+                        <div class="form-group form-group-action">
+                            <button class="btn btn-primary"
+                                @click="saveConfigKey('dashboard.host', configForm.dashboardHost)">Save</button>
+                        </div>
+                    </div>
+                    <div class="form-row form-row-2">
+                        <div class="form-group">
+                            <label>Dashboard Port <span style="font-size:.75rem;color:var(--text-muted,#888);">(cần restart)</span></label>
+                            <input type="number" x-model.number="configForm.dashboardPort" min="1024" max="65535">
+                        </div>
+                        <div class="form-group form-group-action">
+                            <button class="btn btn-primary"
+                                @click="saveConfigKey('dashboard.port', configForm.dashboardPort)">Save</button>
+                        </div>
+                    </div>
+                    <div class="form-row form-row-2">
+                        <div class="form-group">
+                            <label>Scheduler Timezone</label>
+                            <input type="text" x-model="configForm.schedulerTimezone" placeholder="Asia/Ho_Chi_Minh">
+                        </div>
+                        <div class="form-group form-group-action">
+                            <button class="btn btn-primary"
+                                @click="saveConfigKey('scheduler.timezone', configForm.schedulerTimezone)">Save</button>
+                        </div>
+                    </div>
+                    <div class="form-row form-row-2">
+                        <div class="form-group">
+                            <label>Max Jobs Per User</label>
+                            <input type="number" x-model.number="configForm.schedulerMaxJobs" min="1" max="100">
+                        </div>
+                        <div class="form-group form-group-action">
+                            <button class="btn btn-primary"
+                                @click="saveConfigKey('scheduler.max_jobs_per_user', configForm.schedulerMaxJobs)">Save</button>
                         </div>
                     </div>
                 </div>

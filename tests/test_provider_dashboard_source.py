@@ -4,18 +4,14 @@ from agent.providers.factory import (
 )
 from agent.services.config_store import ConfigStore
 from agent.services.provider import services
-from agent.services.secret_store import SecretStore
 
 
 def test_dashboard_configured_model_options_only_uses_agent_providers(tmp_path):
     services.reset()
 
-    config_store = ConfigStore(config_dir=str(tmp_path / "config"))
-    secret_store = SecretStore(db_path=str(tmp_path / "data" / "secrets.db"))
-    config_store.set_secret_store(secret_store)
+    config_store = ConfigStore(db_path=str(tmp_path / "data" / "config.db"))
 
     services.register(ConfigStore, config_store)
-    services.register(SecretStore, secret_store)
 
     config_store.set(
         "agent.providers",
@@ -62,12 +58,9 @@ def test_dashboard_configured_model_options_only_uses_agent_providers(tmp_path):
 def test_runtime_provider_registry_uses_agent_providers_as_source_when_present(tmp_path):
     services.reset()
 
-    config_store = ConfigStore(config_dir=str(tmp_path / "config"))
-    secret_store = SecretStore(db_path=str(tmp_path / "data" / "secrets.db"))
-    config_store.set_secret_store(secret_store)
+    config_store = ConfigStore(db_path=str(tmp_path / "data" / "config.db"))
 
     services.register(ConfigStore, config_store)
-    services.register(SecretStore, secret_store)
 
     config_store.set(
         "agent.providers",
