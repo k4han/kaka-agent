@@ -54,6 +54,7 @@ class TelegramBot(BaseMessengerBot):
         pairing_service=None,
         event_bus=None,
         facade=None,
+        interface_profile=None,
     ):
         """Initialize TelegramBot.
 
@@ -67,6 +68,7 @@ class TelegramBot(BaseMessengerBot):
             secret_store: Injected SecretStore instance
             pairing_service: Injected PairingService instance
             event_bus: Injected EventBus instance
+            interface_profile: Optional InterfaceProfile for tool filtering
         """
         super().__init__(
             bot_name="telegram",
@@ -78,6 +80,7 @@ class TelegramBot(BaseMessengerBot):
             config_store=config_store,
             secret_store=secret_store,
             facade=facade,
+            interface_profile=interface_profile,
         )
 
         self.pairing_service = pairing_service

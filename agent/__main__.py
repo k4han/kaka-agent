@@ -19,6 +19,12 @@ from agent.dashboard.interface import DashboardInterface
 # Import interfaces
 from agent.interfaces.acp.interface import ACPInterface
 from agent.interfaces.api.interface import ApiInterface
+from agent.interfaces.profiles import (
+    ACP_PROFILE,
+    DASHBOARD_PROFILE,
+    DISCORD_PROFILE,
+    TELEGRAM_PROFILE,
+)
 from agent.providers.factory import get_dashboard_configured_model_options
 from agent.runtime.interface_registry import InterfaceRegistry
 from agent.services.agent_runtime import AgentRuntimeProvider
@@ -168,6 +174,7 @@ async def run_agent():
                 model=default_model,
                 working_dir=str(working_dir),
                 facade=shared_facade,
+                interface_profile=DASHBOARD_PROFILE,
             )
             await interface_registry.register("dashboard", dashboard, auto_start=True)
 
@@ -179,6 +186,7 @@ async def run_agent():
                 provider=default_provider,
                 model=default_model,
                 model_options=acp_model_options,
+                interface_profile=ACP_PROFILE,
             )
             await interface_registry.register("acp", acp_interface, auto_start=True)
 
@@ -191,6 +199,7 @@ async def run_agent():
                 "telegram",
                 working_dir=str(working_dir),
                 facade=runtime_provider.get_default_facade(),
+                interface_profile=TELEGRAM_PROFILE,
             )
             # Start via BotManager (It will automatically delegate to InterfaceRegistry)
             await bot_manager.start("telegram")
@@ -204,6 +213,7 @@ async def run_agent():
                 "discord",
                 working_dir=str(working_dir),
                 facade=runtime_provider.get_default_facade(),
+                interface_profile=DISCORD_PROFILE,
             )
             await bot_manager.start("discord")
         except ValueError as e:
