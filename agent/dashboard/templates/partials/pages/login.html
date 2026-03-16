@@ -1,0 +1,50 @@
+<!-- Login Screen -->
+<div x-show="!authenticated" class="min-h-screen flex flex-col">
+    <header class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-6 py-4 md:px-20">
+        <div class="flex items-center gap-2 text-primary">
+            <div class="size-8 flex items-center justify-center bg-primary/10 rounded-lg">
+                <span class="material-symbols-outlined text-primary text-2xl">smart_toy</span>
+            </div>
+            <h2 class="text-slate-900 dark:text-white text-lg font-bold leading-tight tracking-tight">Kaka-Agent</h2>
+        </div>
+    </header>
+    <main class="flex-1 flex items-center justify-center p-6">
+        <div class="w-full max-w-[440px] flex flex-col gap-8">
+            <div class="flex flex-col gap-2">
+                <h1 class="text-slate-900 dark:text-white text-3xl font-bold tracking-tight">Chào mừng trở lại</h1>
+                <p class="text-slate-600 dark:text-slate-400 text-base">Nhập thông tin đăng nhập để truy cập dashboard.</p>
+            </div>
+            <form @submit.prevent="login()" class="space-y-4">
+                <div class="flex flex-col gap-2">
+                    <label class="text-slate-700 dark:text-slate-300 text-sm font-semibold">Tên đăng nhập</label>
+                    <div class="relative">
+                        <span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-xl">person</span>
+                        <input type="text" x-model="loginUsername"
+                               class="w-full pl-12 pr-4 py-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 text-slate-900 dark:text-white focus:ring-2 focus:ring-primary focus:border-transparent transition-all outline-none"
+                               placeholder="Nhập tên đăng nhập" autofocus required>
+                    </div>
+                </div>
+                <div class="flex flex-col gap-2">
+                    <label class="text-slate-700 dark:text-slate-300 text-sm font-semibold">Mật khẩu</label>
+                    <div class="relative">
+                        <span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-xl">lock</span>
+                        <input type="password" x-model="loginPassword"
+                               class="w-full pl-12 pr-4 py-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 text-slate-900 dark:text-white focus:ring-2 focus:ring-primary focus:border-transparent transition-all outline-none"
+                               placeholder="••••••••" required>
+                    </div>
+                </div>
+                <div x-show="loginError"
+                     class="px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-sm"
+                     x-text="loginError">
+                </div>
+                <button type="submit" :disabled="loginLoading"
+                        class="w-full bg-primary hover:bg-primary/90 text-white font-semibold py-4 rounded-xl transition-all shadow-lg shadow-primary/20 flex items-center justify-center gap-2 disabled:opacity-60">
+                    <span x-text="loginLoading ? 'Đang đăng nhập...' : 'Đăng nhập'"></span>
+                    <span class="material-symbols-outlined text-lg" x-show="!loginLoading">arrow_forward</span>
+                </button>
+            </form>
+        </div>
+    </main>
+    <div class="fixed top-0 right-0 -z-10 w-1/3 h-1/2 bg-primary/5 blur-[120px] rounded-full pointer-events-none"></div>
+    <div class="fixed bottom-0 left-0 -z-10 w-1/4 h-1/3 bg-primary/10 blur-[100px] rounded-full pointer-events-none"></div>
+</div>

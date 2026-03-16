@@ -6,7 +6,7 @@ from agent.providers.factory import get_dashboard_configured_model_catalog
 from agent.services.config_store import ConfigStore
 from agent.services.provider import services
 
-from ..schemas import ConfigUpdateRequest
+from ..schemas import ConfigBatchUpdateRequest, ConfigUpdateRequest
 
 router = APIRouter(tags=["config"])
 
@@ -40,6 +40,15 @@ async def get_model_options():
     """Get normalized model options for UI selectors from agent.providers only."""
     options = get_dashboard_configured_model_catalog(include_unconfigured=True)
     return {"options": options}
+
+
+@router.post("/batch")
+async def batch_update_config(request: ConfigBatchUpdateRequest):
+    """Update multiple configuration values in one request."""
+    config_store = services.get(ConfigStore)
+    for item in request.updates:
+        config_store.set(item.key, item.value)
+    return {"status": "updated", "saved": len(request.updates)}
 
 
 @router.post("")

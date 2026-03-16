@@ -1,0 +1,191 @@
+<!-- Channels Page -->
+<div x-show="page === 'channels'" class="flex-1 overflow-y-auto p-8">
+    <div class="max-w-5xl mx-auto">
+        <header class="mb-8">
+            <h2 class="text-3xl font-extrabold tracking-tight">Channels Management</h2>
+            <p class="text-slate-500 dark:text-slate-400 mt-2">Quản lý các kênh giao tiếp được kết nối.</p>
+        </header>
+
+        <!-- Platform Status Cards -->
+        <section class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
+            <!-- Telegram -->
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex items-center gap-5 shadow-sm">
+                <div class="h-16 w-16 bg-sky-500 rounded-xl flex items-center justify-center text-white shrink-0">
+                    <span class="material-symbols-outlined text-3xl">send</span>
+                </div>
+                <div class="flex-1">
+                    <h3 class="font-bold text-lg">Telegram</h3>
+                    <p class="text-sm text-slate-500 dark:text-slate-400"
+                       x-text="channels.telegram.users.length + ' users đã pair'">
+                    </p>
+                </div>
+                <div class="flex flex-col items-end">
+                    <span class="px-2 py-1 text-xs font-bold rounded-full mb-2"
+                          :class="bots.find(b => b.name === 'telegram')?.status === 'running'
+                              ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-500'"
+                          x-text="bots.find(b => b.name === 'telegram')?.status === 'running' ? 'CONNECTED' : 'OFFLINE'">
+                    </span>
+                </div>
+            </div>
+            <!-- Discord -->
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex items-center gap-5 shadow-sm">
+                <div class="h-16 w-16 bg-indigo-500 rounded-xl flex items-center justify-center text-white shrink-0">
+                    <span class="material-symbols-outlined text-3xl">forum</span>
+                </div>
+                <div class="flex-1">
+                    <h3 class="font-bold text-lg">Discord</h3>
+                    <p class="text-sm text-slate-500 dark:text-slate-400"
+                       x-text="channels.discord.users.length + ' users đã pair'">
+                    </p>
+                </div>
+                <div class="flex flex-col items-end">
+                    <span class="px-2 py-1 text-xs font-bold rounded-full mb-2"
+                          :class="bots.find(b => b.name === 'discord')?.status === 'running'
+                              ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-500'"
+                          x-text="bots.find(b => b.name === 'discord')?.status === 'running' ? 'CONNECTED' : 'OFFLINE'">
+                    </span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Pair Code Section -->
+        <section class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
+            <!-- Telegram Pair -->
+            <div class="bg-primary/5 dark:bg-primary/10 border border-primary/20 rounded-xl p-6">
+                <h3 class="text-lg font-bold mb-2 flex items-center gap-2">
+                    <span class="material-symbols-outlined text-primary">key</span>
+                    Pair Telegram
+                </h3>
+                <p class="text-slate-600 dark:text-slate-400 text-sm mb-4">Gửi mã này cho bot trên Telegram để liên kết tài khoản.</p>
+                <template x-if="channels.telegram.activeCode">
+                    <div class="flex flex-col items-center gap-3 mb-4">
+                        <div class="bg-white dark:bg-slate-900 border-2 border-primary border-dashed rounded-xl px-6 py-3 w-full text-center">
+                            <span class="text-2xl font-black tracking-[0.2em] text-primary" x-text="channels.telegram.activeCode.code"></span>
+                        </div>
+                        <div class="flex items-center gap-2 text-sm font-medium text-slate-500">
+                            <span class="material-symbols-outlined text-sm animate-pulse">timer</span>
+                            Hết hạn sau: <span class="text-primary" x-text="formatCountdown(channels.telegram.countdown)"></span>
+                        </div>
+                    </div>
+                </template>
+                <button @click="generatePairCode('telegram')"
+                        class="w-full bg-primary hover:bg-primary/90 text-white px-4 py-2.5 rounded-lg font-bold transition-all text-sm">
+                    <span x-text="channels.telegram.activeCode ? 'Làm mới mã' : 'Tạo mã pair'"></span>
+                </button>
+            </div>
+            <!-- Discord Pair -->
+            <div class="bg-indigo-500/5 border border-indigo-500/20 rounded-xl p-6">
+                <h3 class="text-lg font-bold mb-2 flex items-center gap-2">
+                    <span class="material-symbols-outlined text-indigo-500">key</span>
+                    Pair Discord
+                </h3>
+                <p class="text-slate-600 dark:text-slate-400 text-sm mb-4">Gửi mã này cho bot trên Discord để liên kết tài khoản.</p>
+                <template x-if="channels.discord.activeCode">
+                    <div class="flex flex-col items-center gap-3 mb-4">
+                        <div class="bg-white dark:bg-slate-900 border-2 border-indigo-500 border-dashed rounded-xl px-6 py-3 w-full text-center">
+                            <span class="text-2xl font-black tracking-[0.2em] text-indigo-500" x-text="channels.discord.activeCode.code"></span>
+                        </div>
+                        <div class="flex items-center gap-2 text-sm font-medium text-slate-500">
+                            <span class="material-symbols-outlined text-sm animate-pulse">timer</span>
+                            Hết hạn sau: <span class="text-indigo-500" x-text="formatCountdown(channels.discord.countdown)"></span>
+                        </div>
+                    </div>
+                </template>
+                <button @click="generatePairCode('discord')"
+                        class="w-full bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-2.5 rounded-lg font-bold transition-all text-sm">
+                    <span x-text="channels.discord.activeCode ? 'Làm mới mã' : 'Tạo mã pair'"></span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Paired Users Table -->
+        <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
+            <div class="p-6 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
+                <h3 class="text-lg font-bold">Users đã pair</h3>
+                <button @click="loadChannels()" class="text-slate-400 hover:text-primary transition-colors">
+                    <span class="material-symbols-outlined">refresh</span>
+                </button>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left">
+                    <thead>
+                        <tr class="bg-slate-50 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 text-xs uppercase font-bold">
+                            <th class="px-6 py-4">User / Chat ID</th>
+                            <th class="px-6 py-4">Platform</th>
+                            <th class="px-6 py-4 text-right">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                        <!-- Telegram users -->
+                        <template x-for="user in channels.telegram.users" :key="'tg-' + user.chat_id">
+                            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
+                                <td class="px-6 py-4">
+                                    <div class="flex items-center gap-3">
+                                        <div class="size-8 rounded-full bg-sky-500/10 flex items-center justify-center">
+                                            <span class="material-symbols-outlined text-sky-500 text-sm">send</span>
+                                        </div>
+                                        <div>
+                                            <p class="font-semibold text-sm" x-text="user.username || user.first_name || 'User'"></p>
+                                            <p class="text-xs text-slate-500 font-mono" x-text="user.chat_id"></p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="px-6 py-4">
+                                    <span class="flex items-center gap-2 text-sm">
+                                        <span class="size-2 rounded-full bg-sky-500"></span>
+                                        Telegram
+                                    </span>
+                                </td>
+                                <td class="px-6 py-4 text-right">
+                                    <button @click="unpairUser('telegram', user.chat_id)"
+                                            class="text-red-500 hover:text-red-600 font-bold text-xs flex items-center gap-1 ml-auto">
+                                        <span class="material-symbols-outlined text-base">link_off</span>
+                                        Unpair
+                                    </button>
+                                </td>
+                            </tr>
+                        </template>
+                        <!-- Discord users -->
+                        <template x-for="user in channels.discord.users" :key="'dc-' + user.chat_id">
+                            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
+                                <td class="px-6 py-4">
+                                    <div class="flex items-center gap-3">
+                                        <div class="size-8 rounded-full bg-indigo-500/10 flex items-center justify-center">
+                                            <span class="material-symbols-outlined text-indigo-500 text-sm">forum</span>
+                                        </div>
+                                        <div>
+                                            <p class="font-semibold text-sm" x-text="user.username || user.first_name || 'User'"></p>
+                                            <p class="text-xs text-slate-500 font-mono" x-text="user.chat_id"></p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="px-6 py-4">
+                                    <span class="flex items-center gap-2 text-sm">
+                                        <span class="size-2 rounded-full bg-indigo-500"></span>
+                                        Discord
+                                    </span>
+                                </td>
+                                <td class="px-6 py-4 text-right">
+                                    <button @click="unpairUser('discord', user.chat_id)"
+                                            class="text-red-500 hover:text-red-600 font-bold text-xs flex items-center gap-1 ml-auto">
+                                        <span class="material-symbols-outlined text-base">link_off</span>
+                                        Unpair
+                                    </button>
+                                </td>
+                            </tr>
+                        </template>
+                        <template x-if="channels.telegram.users.length === 0 && channels.discord.users.length === 0">
+                            <tr>
+                                <td colspan="3" class="px-6 py-12 text-center text-slate-400 text-sm">
+                                    Chưa có user nào pair. Tạo mã pair để bắt đầu.
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</div>

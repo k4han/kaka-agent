@@ -1,0 +1,145 @@
+<!-- Config Page -->
+<div x-show="page === 'config'" class="flex-1 overflow-y-auto p-8 bg-slate-50 dark:bg-[#0a0f18]">
+    <div class="max-w-4xl mx-auto">
+        <header class="mb-10">
+            <h2 class="text-3xl font-black tracking-tight mb-2">Configuration</h2>
+            <p class="text-slate-500 dark:text-slate-400">Quản lý tích hợp bot, tham số mô hình và cài đặt hệ thống.</p>
+        </header>
+        <div class="space-y-8">
+
+            <!-- Telegram Bot -->
+            <section class="bg-white dark:bg-slate-900/50 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                <div class="flex items-center gap-3 mb-6">
+                    <span class="material-symbols-outlined text-primary">send</span>
+                    <h3 class="text-lg font-bold">Telegram Bot</h3>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="flex flex-col gap-2">
+                        <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Bot Token</label>
+                        <input type="password" x-model="configForm.telegramToken"
+                               class="form-input w-full rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary text-sm py-3 px-4 transition-all"
+                               placeholder="712345678:AAH-xXyYzZ...">
+                    </div>
+                    <div class="flex flex-col gap-3 pt-2">
+                        <label class="inline-flex items-center cursor-pointer gap-3">
+                            <input type="checkbox" x-model="configForm.telegramEnabled" class="sr-only peer">
+                            <div class="relative w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                            <span class="ms-3 text-sm font-medium text-slate-700 dark:text-slate-300">Kích hoạt Telegram</span>
+                        </label>
+                        <label class="inline-flex items-center cursor-pointer gap-3">
+                            <input type="checkbox" x-model="configForm.telegramTrimEnabled" class="sr-only peer">
+                            <div class="relative w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                            <span class="ms-3 text-sm font-medium text-slate-700 dark:text-slate-300">Trim tin nhắn dài</span>
+                        </label>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Discord Bot -->
+            <section class="bg-white dark:bg-slate-900/50 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                <div class="flex items-center gap-3 mb-6">
+                    <span class="material-symbols-outlined text-primary">forum</span>
+                    <h3 class="text-lg font-bold">Discord Bot</h3>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="flex flex-col gap-2">
+                        <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Application Token</label>
+                        <input type="password" x-model="configForm.discordToken"
+                               class="form-input w-full rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary text-sm py-3 px-4 transition-all"
+                               placeholder="MTI0OTc...">
+                    </div>
+                    <div class="flex flex-col gap-3 pt-2">
+                        <label class="inline-flex items-center cursor-pointer gap-3">
+                            <input type="checkbox" x-model="configForm.discordEnabled" class="sr-only peer">
+                            <div class="relative w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                            <span class="ms-3 text-sm font-medium text-slate-700 dark:text-slate-300">Kích hoạt Discord</span>
+                        </label>
+                        <label class="inline-flex items-center cursor-pointer gap-3">
+                            <input type="checkbox" x-model="configForm.discordTrimEnabled" class="sr-only peer">
+                            <div class="relative w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                            <span class="ms-3 text-sm font-medium text-slate-700 dark:text-slate-300">Trim tin nhắn dài</span>
+                        </label>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Agent Settings -->
+            <section class="bg-white dark:bg-slate-900/50 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                <div class="flex items-center gap-3 mb-6">
+                    <span class="material-symbols-outlined text-primary">neurology</span>
+                    <h3 class="text-lg font-bold">Agent Settings</h3>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="flex flex-col gap-2">
+                        <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Default Model</label>
+                        <select x-model="configForm.defaultModel"
+                                class="form-select w-full rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary text-sm py-3 px-4">
+                            <template x-for="m in modelOptions" :key="m.value">
+                                <option :value="m.value" x-text="m.name"></option>
+                            </template>
+                        </select>
+                    </div>
+                    <div class="flex flex-col gap-2">
+                        <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Working Directory</label>
+                        <input type="text" x-model="configForm.workingDir"
+                               class="form-input w-full rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary text-sm py-3 px-4 transition-all"
+                               placeholder="./workspace">
+                    </div>
+                    <div class="flex flex-col gap-2">
+                        <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Recursion Limit</label>
+                        <input type="number" x-model.number="configForm.recursionLimit" min="1" max="500"
+                               class="form-input w-full rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary text-sm py-3 px-4 transition-all">
+                    </div>
+                </div>
+            </section>
+
+            <!-- System -->
+            <section class="bg-white dark:bg-slate-900/50 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                <div class="flex items-center gap-3 mb-6">
+                    <span class="material-symbols-outlined text-primary">terminal</span>
+                    <h3 class="text-lg font-bold">Hệ thống</h3>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="flex flex-col gap-2">
+                        <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Host</label>
+                        <input type="text" x-model="configForm.dashboardHost"
+                               class="form-input w-full rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary text-sm py-3 px-4 transition-all">
+                    </div>
+                    <div class="flex flex-col gap-2">
+                        <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Port</label>
+                        <input type="number" x-model.number="configForm.dashboardPort"
+                               class="form-input w-full rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary text-sm py-3 px-4 transition-all">
+                    </div>
+                    <div class="flex flex-col gap-2">
+                        <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Scheduler Timezone</label>
+                        <input type="text" x-model="configForm.schedulerTimezone"
+                               class="form-input w-full rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary text-sm py-3 px-4 transition-all"
+                               placeholder="Asia/Ho_Chi_Minh">
+                    </div>
+                    <div class="md:col-span-3">
+                        <label class="flex items-center gap-3 cursor-pointer p-4 rounded-lg bg-primary/5 border border-primary/20">
+                            <input type="checkbox" x-model="configForm.acpEnabled" class="h-5 w-5 rounded border-primary text-primary focus:ring-primary bg-transparent">
+                            <div class="flex flex-col">
+                                <span class="text-sm font-bold text-slate-900 dark:text-slate-100">Kích hoạt ACP (Agent Client Protocol)</span>
+                                <span class="text-xs text-slate-500">Giao thức chuẩn hóa giao tiếp giữa editor/IDE và agent. Tương thích với các editor hỗ trợ ACP.</span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Action Footer -->
+        <div class="mt-10 flex justify-end gap-4">
+            <button @click="loadConfig()"
+                    class="px-6 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-2">
+                <span class="material-symbols-outlined text-sm">refresh</span>
+                Tải lại
+            </button>
+            <button @click="saveConfig()"
+                    class="px-8 py-2.5 rounded-lg bg-primary text-white text-sm font-bold hover:bg-blue-700 shadow-lg shadow-primary/20 transition-all">
+                Lưu thay đổi
+            </button>
+        </div>
+    </div>
+</div>

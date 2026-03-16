@@ -1,0 +1,80 @@
+<!-- Logs Page -->
+<div x-show="page === 'logs'" class="flex-1 overflow-y-auto">
+    <!-- Header -->
+    <header class="p-8 pb-4">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <h2 class="text-3xl font-bold">System Logs</h2>
+                <p class="text-slate-500 dark:text-slate-400 mt-1">Giám sát thời gian thực các hoạt động của agent.</p>
+            </div>
+            <div class="flex items-center gap-3">
+                <button @click="logs = []"
+                        class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors shadow-lg shadow-red-600/20">
+                    <span class="material-symbols-outlined text-lg">delete_sweep</span>
+                    Xóa Logs
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Filter Tabs -->
+    <section class="px-8 py-2">
+        <div class="flex border-b border-slate-200 dark:border-slate-800 overflow-x-auto">
+            <button @click="logFilter = 'all'"
+                    :class="logFilter === 'all' ? 'border-b-2 border-primary text-primary' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
+                    class="px-4 py-4 text-sm font-semibold whitespace-nowrap">Tất cả</button>
+            <button @click="logFilter = 'success'"
+                    :class="logFilter === 'success' ? 'border-b-2 border-primary text-primary' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
+                    class="px-4 py-4 text-sm font-medium whitespace-nowrap">Info</button>
+            <button @click="logFilter = 'warning'"
+                    :class="logFilter === 'warning' ? 'border-b-2 border-primary text-primary' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
+                    class="px-4 py-4 text-sm font-medium whitespace-nowrap">Warning</button>
+            <button @click="logFilter = 'error'"
+                    :class="logFilter === 'error' ? 'border-b-2 border-primary text-primary' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
+                    class="px-4 py-4 text-sm font-medium whitespace-nowrap">Error</button>
+        </div>
+    </section>
+
+    <!-- Logs Table -->
+    <div class="px-8 py-6">
+        <div class="bg-white dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800">
+                            <th class="px-6 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">Thời gian</th>
+                            <th class="px-6 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">Mức độ</th>
+                            <th class="px-6 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">Nội dung</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+                        <template x-if="filteredLogs.length === 0">
+                            <tr>
+                                <td colspan="3" class="px-6 py-12 text-center text-slate-400 text-sm">
+                                    Không có log nào
+                                </td>
+                            </tr>
+                        </template>
+                        <template x-for="(log, idx) in filteredLogs" :key="idx">
+                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                                <td class="px-6 py-4 text-sm text-slate-600 dark:text-slate-400 font-mono whitespace-nowrap" x-text="log.time"></td>
+                                <td class="px-6 py-4">
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
+                                          :class="{
+                                              'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300': log.type === 'info',
+                                              'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300': log.type === 'success',
+                                              'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300': log.type === 'warning',
+                                              'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300': log.type === 'error',
+                                          }"
+                                          x-text="log.type.toUpperCase()">
+                                    </span>
+                                </td>
+                                <td class="px-6 py-4 text-sm text-slate-900 dark:text-slate-300" x-text="log.message"></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

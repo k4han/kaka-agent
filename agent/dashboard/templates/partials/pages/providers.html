@@ -1,0 +1,234 @@
+<!-- Providers Page -->
+<div x-show="page === 'providers'" class="flex-1 overflow-y-auto p-8">
+    <div class="mb-8">
+        <h1 class="text-3xl font-black tracking-tight mb-2">LLM Providers</h1>
+        <p class="text-slate-500 dark:text-slate-400 max-w-2xl">Kết nối các nhà cung cấp LLM bên ngoài. Quản lý API keys và tham số mô hình.</p>
+    </div>
+
+    <!-- Stats -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+        <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+            <p class="text-xs font-medium text-slate-500 mb-1">Tổng Providers</p>
+            <p class="text-2xl font-bold" x-text="providers.length"></p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+            <p class="text-xs font-medium text-slate-500 mb-1">Đang hoạt động</p>
+            <p class="text-2xl font-bold text-green-500" x-text="providers.filter(p => p.enabled).length"></p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+            <p class="text-xs font-medium text-slate-500 mb-1">Tổng Models</p>
+            <p class="text-2xl font-bold" x-text="providers.reduce((acc, p) => acc + (p.models?.length || 0), 0)"></p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+            <p class="text-xs font-medium text-slate-500 mb-1">Built-in</p>
+            <p class="text-2xl font-bold" x-text="builtinProviders.length"></p>
+        </div>
+    </div>
+
+    <!-- Add/Edit Provider Form -->
+    <div x-show="showProviderForm"
+         class="mb-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6">
+        <div class="flex items-center justify-between mb-6">
+            <h3 class="font-bold text-lg" x-text="editingProviderId ? 'Chỉnh sửa Provider' : 'Thêm Provider mới'"></h3>
+            <button @click="resetProviderForm()" class="text-slate-400 hover:text-slate-600">
+                <span class="material-symbols-outlined">close</span>
+            </button>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <template x-if="!editingProviderId">
+                <div class="flex flex-col gap-1.5 md:col-span-2">
+                    <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Loại Provider</label>
+                    <div class="flex gap-2">
+                        <button @click="providerForm.type = 'builtin'"
+                                :class="providerForm.type === 'builtin' ? 'bg-primary text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'"
+                                class="flex-1 px-4 py-2 rounded-lg text-sm font-semibold transition-colors">
+                            Built-in
+                        </button>
+                        <button @click="providerForm.type = 'openai_compatible'"
+                                :class="providerForm.type === 'openai_compatible' ? 'bg-primary text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'"
+                                class="flex-1 px-4 py-2 rounded-lg text-sm font-semibold transition-colors">
+                            OpenAI Compatible
+                        </button>
+                    </div>
+                </div>
+            </template>
+
+            <!-- Built-in: select provider -->
+            <template x-if="providerForm.type === 'builtin' && !editingProviderId">
+                <div class="flex flex-col gap-1.5 md:col-span-2">
+                    <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Provider</label>
+                    <select x-model="providerForm.builtinKey"
+                            class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
+                        <option value="">-- Chọn provider --</option>
+                        <template x-for="bp in builtinProviders" :key="bp.provider_id">
+                            <option :value="bp.provider_id" x-text="bp.display_name || bp.provider_id"></option>
+                        </template>
+                    </select>
+                </div>
+            </template>
+
+            <!-- Custom: provider ID -->
+            <template x-if="providerForm.type === 'openai_compatible' && !editingProviderId">
+                <div class="flex flex-col gap-1.5">
+                    <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Provider ID</label>
+                    <input type="text" x-model="providerForm.providerId"
+                           class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none"
+                           placeholder="my-openai-local">
+                </div>
+            </template>
+
+            <div class="flex flex-col gap-1.5">
+                <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Display Name</label>
+                <input type="text" x-model="providerForm.displayName"
+                       class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none"
+                       placeholder="Tên hiển thị (tùy chọn)">
+            </div>
+
+            <div class="flex flex-col gap-1.5">
+                <label class="text-sm font-medium text-slate-700 dark:text-slate-300">API Key</label>
+                <input type="password" x-model="providerForm.apiKey"
+                       class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none"
+                       :placeholder="editingProviderId ? 'Bỏ trống để giữ nguyên' : 'sk-...'">
+            </div>
+
+            <template x-if="providerForm.type === 'openai_compatible'">
+                <div class="flex flex-col gap-2 md:col-span-2">
+                    <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Base URL</label>
+                    <div class="flex gap-2">
+                        <input type="text" x-model="providerForm.baseUrl"
+                               @input="providerTestResult = null"
+                               class="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none"
+                               placeholder="http://localhost:11434/v1">
+                        <button @click="testProvider()"
+                                :disabled="providerTesting || !providerForm.baseUrl"
+                                class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors whitespace-nowrap disabled:opacity-50 flex items-center gap-1.5">
+                            <span class="material-symbols-outlined text-sm"
+                                  :class="providerTesting ? 'animate-spin' : ''"
+                                  x-text="providerTesting ? 'refresh' : 'wifi_tethering'">
+                            </span>
+                            <span x-text="providerTesting ? 'Testing...' : 'Test'"></span>
+                        </button>
+                        <button @click="fetchOpenAICompatibleModels()"
+                                :disabled="!providerForm.baseUrl"
+                                class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap disabled:opacity-50">
+                            Lấy Models
+                        </button>
+                    </div>
+                    <!-- Test result -->
+                    <div x-show="providerTestResult !== null"
+                         :class="providerTestResult?.ok
+                             ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
+                             : 'bg-red-500/10 border-red-500/20 text-red-500'"
+                         class="flex items-center gap-2 px-3 py-2 rounded-lg border text-sm">
+                        <span class="material-symbols-outlined text-sm"
+                              x-text="providerTestResult?.ok ? 'check_circle' : 'error'">
+                        </span>
+                        <span x-text="providerTestResult?.message"></span>
+                    </div>
+                </div>
+            </template>
+
+            <div class="flex flex-col gap-1.5 md:col-span-2">
+                <label class="text-sm font-medium text-slate-700 dark:text-slate-300">Models (cách nhau bởi dấu phẩy)</label>
+                <textarea x-model="providerForm.modelsText" rows="2"
+                          class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none resize-none"
+                          placeholder="gpt-4o, gpt-4o-mini, ..."></textarea>
+            </div>
+
+            <div class="flex items-center gap-3 md:col-span-2">
+                <label class="inline-flex items-center cursor-pointer gap-3">
+                    <input type="checkbox" x-model="providerForm.enabled" class="sr-only peer">
+                    <div class="relative w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                    <span class="text-sm font-medium text-slate-700 dark:text-slate-300">Kích hoạt ngay</span>
+                </label>
+            </div>
+        </div>
+        <div class="flex justify-end gap-3 mt-6">
+            <button @click="resetProviderForm()"
+                    class="px-6 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                Hủy
+            </button>
+            <button @click="saveProvider()"
+                    :disabled="providersLoading"
+                    class="px-6 py-2.5 rounded-xl bg-primary text-white text-sm font-bold hover:bg-primary/90 transition-all disabled:opacity-60">
+                <span x-text="editingProviderId ? 'Cập nhật' : 'Thêm Provider'"></span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Add Provider Button (when form not visible) -->
+    <div x-show="!showProviderForm" class="mb-6">
+        <button @click="resetProviderForm(); showProviderForm = true"
+                class="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-sm font-semibold hover:bg-primary/90 transition-all">
+            <span class="material-symbols-outlined text-sm">add</span>
+            Thêm Provider
+        </button>
+    </div>
+
+    <!-- Providers Table -->
+    <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div x-show="providersLoading" class="p-8 text-center text-slate-400">
+            <span class="material-symbols-outlined animate-spin">refresh</span>
+        </div>
+        <div x-show="!providersLoading" class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
+                        <th class="px-6 py-4">Provider</th>
+                        <th class="px-6 py-4">Loại</th>
+                        <th class="px-6 py-4">Models</th>
+                        <th class="px-6 py-4 text-center">Trạng thái</th>
+                        <th class="px-6 py-4 text-right">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+                    <template x-if="providers.length === 0">
+                        <tr>
+                            <td colspan="5" class="px-6 py-12 text-center text-slate-400 text-sm">
+                                Chưa có provider nào. Thêm provider để bắt đầu.
+                            </td>
+                        </tr>
+                    </template>
+                    <template x-for="p in providers" :key="p.provider_id">
+                        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group">
+                            <td class="px-6 py-4">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-8 h-8 rounded bg-slate-100 dark:bg-slate-800 flex items-center justify-center border border-slate-200 dark:border-slate-700">
+                                        <span class="material-symbols-outlined text-slate-600 dark:text-slate-400 text-lg">database</span>
+                                    </div>
+                                    <span class="font-semibold text-sm" x-text="p.display_name || p.provider_id"></span>
+                                </div>
+                            </td>
+                            <td class="px-6 py-4">
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+                                      x-text="p.type || 'builtin'">
+                                </span>
+                            </td>
+                            <td class="px-6 py-4">
+                                <p class="text-sm text-slate-600 dark:text-slate-400" x-text="providerModelsPreview(p) || '—'"></p>
+                            </td>
+                            <td class="px-6 py-4 text-center">
+                                <span class="inline-flex items-center px-3 py-1 rounded-lg text-xs font-bold"
+                                      :class="p.enabled ? 'bg-primary/10 text-primary border border-primary/20' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 border border-slate-200 dark:border-slate-700'"
+                                      x-text="p.enabled ? 'ACTIVE' : 'DISABLED'">
+                                </span>
+                            </td>
+                            <td class="px-6 py-4 text-right">
+                                <div class="flex items-center justify-end gap-2">
+                                    <button @click="startEditProvider(p)"
+                                            class="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 transition-colors">
+                                        <span class="material-symbols-outlined text-lg">edit</span>
+                                    </button>
+                                    <button @click="deleteProvider(p.provider_id)"
+                                            class="p-1.5 rounded-lg hover:bg-red-100 dark:hover:bg-red-900/30 text-slate-500 hover:text-red-500 transition-colors">
+                                        <span class="material-symbols-outlined text-lg">delete</span>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

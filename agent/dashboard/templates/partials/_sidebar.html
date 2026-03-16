@@ -1,0 +1,45 @@
+<aside class="w-64 flex-shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-background-dark flex flex-col">
+    <div class="p-6 flex items-center gap-3">
+        <div class="size-10 bg-primary rounded-lg flex items-center justify-center text-white">
+            <span class="material-symbols-outlined">smart_toy</span>
+        </div>
+        <div>
+            <h1 class="text-base font-bold leading-tight">Kaka-Agent</h1>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Admin Dashboard</p>
+        </div>
+    </div>
+    <nav class="flex-1 px-4 space-y-1">
+        <template x-for="item in navItems" :key="item.key">
+            <template x-if="item.type === 'link'">
+                <a href="#"
+                   @click.prevent="page = item.key"
+                   :class="page === item.key
+                       ? 'bg-primary/10 text-primary'
+                       : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                   class="flex items-center gap-3 px-3 py-2 rounded-lg transition-colors">
+                    <span class="material-symbols-outlined" x-text="item.icon"></span>
+                    <span class="text-sm font-medium" x-text="item.label"></span>
+                </a>
+            </template>
+            <template x-if="item.type === 'divider'">
+                <div class="pt-4 pb-2 px-3">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400" x-text="item.label"></p>
+                </div>
+            </template>
+        </template>
+    </nav>
+    <div class="p-4 border-t border-slate-200 dark:border-slate-800">
+        <div class="flex items-center gap-3 p-2">
+            <div class="size-8 rounded-full bg-primary/20 flex items-center justify-center text-primary">
+                <span class="material-symbols-outlined text-sm">person</span>
+            </div>
+            <div class="flex-1 overflow-hidden">
+                <p class="text-xs font-medium truncate">Admin</p>
+                <p class="text-[10px] text-slate-500 truncate">Kaka-Agent</p>
+            </div>
+            <button @click="logout()" class="text-slate-400 hover:text-red-500 transition-colors" title="Đăng xuất">
+                <span class="material-symbols-outlined text-sm">logout</span>
+            </button>
+        </div>
+    </div>
+</aside>

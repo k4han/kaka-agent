@@ -1,0 +1,135 @@
+<!-- Chat Page -->
+<div x-show="page === 'chat'" class="flex-1 flex flex-col min-h-0 overflow-hidden bg-slate-50 dark:bg-background-dark/50">
+    <!-- Chat Messages -->
+    <div id="chatMessages" class="flex-1 overflow-y-auto p-6 flex flex-col gap-6">
+        <template x-if="chatMessages.length === 0 && !chatLoading">
+            <div class="flex flex-col items-center justify-center h-full gap-4 text-slate-400">
+                <div class="size-16 rounded-2xl bg-primary/10 flex items-center justify-center">
+                    <span class="material-symbols-outlined text-primary text-3xl">forum</span>
+                </div>
+                <div class="text-center">
+                    <p class="font-semibold text-slate-600 dark:text-slate-300">Bắt đầu hội thoại</p>
+                    <p class="text-sm mt-1">Nhập câu hỏi hoặc yêu cầu bên dưới.</p>
+                </div>
+            </div>
+        </template>
+
+        <template x-for="msg in chatMessages" :key="msg.id">
+            <!-- User Message -->
+            <template x-if="msg.type === 'user'">
+                <div class="flex items-start gap-3 max-w-3xl self-end flex-row-reverse">
+                    <div class="size-8 rounded-lg bg-slate-200 dark:bg-slate-700 flex items-center justify-center shrink-0">
+                        <span class="material-symbols-outlined text-slate-500 text-[18px]">person</span>
+                    </div>
+                    <div class="bg-primary text-white p-4 rounded-xl rounded-tr-none shadow-sm text-sm leading-relaxed" x-text="msg.text"></div>
+                </div>
+            </template>
+
+            <!-- Assistant Message -->
+            <template x-if="msg.type === 'assistant'">
+                <div class="flex items-start gap-3 max-w-3xl">
+                    <div class="size-8 rounded-lg bg-primary flex items-center justify-center shrink-0">
+                        <span class="material-symbols-outlined text-white text-[18px]">bolt</span>
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-bold text-slate-500">Kaka-AI</span>
+                        </div>
+                        <div class="bg-white dark:bg-slate-800 p-4 rounded-xl rounded-tl-none border border-slate-200 dark:border-slate-700 shadow-sm text-sm leading-relaxed whitespace-pre-wrap" x-text="msg.text"></div>
+                    </div>
+                </div>
+            </template>
+
+            <!-- Tool Group -->
+            <template x-if="msg.type === 'tool_group'">
+                <div class="flex flex-col gap-3 max-w-2xl ml-11">
+                    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
+                        <button @click="toggleToolGroup(msg.id)"
+                                class="w-full p-3 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                            <div class="flex items-center gap-3">
+                                <span class="material-symbols-outlined text-primary text-[20px]">construction</span>
+                                <span class="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300" x-text="msg.text"></span>
+                            </div>
+                            <span class="material-symbols-outlined text-slate-400 transition-transform"
+                                  :class="msg.expanded ? 'rotate-180' : ''"
+                            >expand_more</span>
+                        </button>
+                        <template x-if="msg.expanded">
+                            <div class="border-t border-slate-100 dark:border-slate-800">
+                                <template x-for="item in msg.items" :key="item.id">
+                                    <div class="p-4 bg-slate-50 dark:bg-slate-950 border-b last:border-b-0 border-slate-100 dark:border-slate-800">
+                                        <p class="text-[11px] font-mono text-slate-500 mb-2" x-text="item.type.toUpperCase()"></p>
+                                        <pre class="text-[12px] font-mono text-slate-600 dark:text-slate-400 overflow-x-auto whitespace-pre-wrap" x-text="formatToolResult(item.tool_result) || item.text"></pre>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </template>
+
+            <!-- System Message -->
+            <template x-if="msg.type === 'system'">
+                <div class="flex justify-center">
+                    <div class="px-4 py-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 text-xs" x-text="msg.text"></div>
+                </div>
+            </template>
+        </template>
+
+        <!-- Loading indicator -->
+        <template x-if="chatLoading">
+            <div class="flex items-start gap-3 max-w-3xl">
+                <div class="size-8 rounded-lg bg-primary flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-white text-[18px]">bolt</span>
+                </div>
+                <div class="bg-white dark:bg-slate-800 p-4 rounded-xl rounded-tl-none border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-2">
+                    <span class="size-2 rounded-full bg-primary animate-bounce" style="animation-delay:0ms"></span>
+                    <span class="size-2 rounded-full bg-primary animate-bounce" style="animation-delay:150ms"></span>
+                    <span class="size-2 rounded-full bg-primary animate-bounce" style="animation-delay:300ms"></span>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <!-- Chat Error -->
+    <div x-show="chatError" class="mx-6 mb-2 px-4 py-2 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-sm" x-text="chatError"></div>
+
+    <!-- Chat Input -->
+    <footer class="p-4 bg-white dark:bg-background-dark border-t border-slate-200 dark:border-slate-800 flex-shrink-0">
+        <div class="max-w-4xl mx-auto">
+            <div class="relative flex items-end gap-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2 focus-within:border-primary transition-all">
+                <textarea x-ref="chatInput"
+                          x-model="chatInput"
+                          @keydown="handleChatInputKeydown($event)"
+                          @input="resizeChatInput($el)"
+                          class="flex-1 bg-transparent border-none focus:ring-0 text-sm py-2 px-2 resize-none max-h-32 min-h-[40px] text-slate-900 dark:text-slate-100 placeholder-slate-400 outline-none"
+                          placeholder="Hỏi Kaka-Agent bất cứ điều gì..."
+                          rows="1"
+                          :disabled="chatLoading">
+                </textarea>
+                <div class="flex items-center gap-1">
+                    <template x-if="chatLoading">
+                        <button @click="stopChatStream()"
+                                class="p-2 bg-red-500/10 text-red-500 rounded-lg hover:bg-red-500/20 transition-colors">
+                            <span class="material-symbols-outlined">stop_circle</span>
+                        </button>
+                    </template>
+                    <button @click="sendChatMessage()"
+                            :disabled="chatLoading || !chatInput.trim()"
+                            class="p-2 bg-primary text-white rounded-lg hover:opacity-90 transition-opacity disabled:opacity-40">
+                        <span class="material-symbols-outlined">send</span>
+                    </button>
+                </div>
+            </div>
+            <div class="flex justify-between items-center mt-2">
+                <p class="text-[10px] text-slate-400">Enter để gửi, Shift+Enter để xuống dòng.</p>
+                <button @click="clearChatHistory()"
+                        x-show="chatMessages.length > 0"
+                        class="text-[10px] text-slate-400 hover:text-red-500 transition-colors flex items-center gap-1">
+                    <span class="material-symbols-outlined text-sm">delete_sweep</span>
+                    Xóa lịch sử
+                </button>
+            </div>
+        </div>
+    </footer>
+</div>

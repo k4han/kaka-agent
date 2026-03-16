@@ -263,6 +263,41 @@ async def delete_provider(provider_id: str):
     return {"status": "deleted", "provider_id": normalized_id}
 
 
+@router.post("/openai-compatible/test")
+async def test_openai_compatible_connection(request: OpenAICompatibleModelFetchRequest):
+    """Test connectivity to an OpenAI-compatible endpoint."""
+    base_url = str(request.base_url or "").strip().rstrip("/")
+    if not base_url.startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail="base_url must start with http:// or https://")
+
+    headers: dict[str, str] = {}
+    api_key = str(request.api_key or "").strip()
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    target = f"{base_url}/models"
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            response = await client.get(target, headers=headers)
+    except Exception as exc:
+        return {"ok": False, "message": f"Không thể kết nối: {exc}"}
+
+    if response.status_code == 401:
+        return {"ok": False, "message": "API key không hợp lệ (401 Unauthorized)"}
+    if response.status_code == 404:
+        return {"ok": False, "message": f"Endpoint không tồn tại: {target}"}
+    if not response.is_success:
+        return {"ok": False, "message": f"Server trả về lỗi {response.status_code}"}
+
+    try:
+        payload = response.json()
+        models = payload.get("data") if isinstance(payload, dict) else []
+        count = len(models) if isinstance(models, list) else 0
+        return {"ok": True, "message": f"Kết nối thành công — {count} model khả dụng"}
+    except Exception:
+        return {"ok": True, "message": "Kết nối thành công"}
+
+
 @router.post("/openai-compatible/models")
 async def fetch_openai_compatible_models(request: OpenAICompatibleModelFetchRequest):
     """Fetch model ids from OpenAI-compatible /models endpoint."""

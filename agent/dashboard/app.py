@@ -5,9 +5,10 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from fastapi import Depends, FastAPI
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
 
 from agent.config import settings
 from agent.services.config_store import ConfigStore
@@ -42,23 +43,20 @@ def setup_dashboard_routes(
 
     # Static files directory
     static_dir = Path(__file__).parent / "static"
+    templates_dir = Path(__file__).parent / "templates"
 
     # Mount static files if directory exists
     if static_dir.exists():
         app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
+    templates = Jinja2Templates(directory=str(templates_dir))
+
     # ===================== Health & Root =====================
 
     @app.get("/", response_class=HTMLResponse)
-    async def root():
+    async def root(request: Request):
         """Serve dashboard HTML."""
-        index_file = static_dir / "index.html"
-        if index_file.exists():
-            return FileResponse(index_file)
-        return HTMLResponse(
-            content="<h1>Dashboard</h1><p>Static files not found. Place index.html in static/</p>",
-            status_code=200
-        )
+        return templates.TemplateResponse("index.html", {"request": request})
 
     @app.get("/health", response_model=HealthResponse)
     async def health():
@@ -119,7 +117,7 @@ def run_dashboard(
     api_interface = ApiInterface(host=host, port=port)
 
     # Khởi tạo DashboardInterface và gắn routes vào
-    dashboard = DashboardInterface(
+    DashboardInterface(
         app=api_interface.app,
         provider=provider,
         model=model,

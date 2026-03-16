@@ -52,6 +52,11 @@ class ProviderUpdateRequest(BaseModel):
     enabled: Optional[bool] = None
 
 
+class ConfigBatchUpdateRequest(BaseModel):
+    """Request model for batch config update."""
+    updates: list[ConfigUpdateRequest]
+
+
 class OpenAICompatibleModelFetchRequest(BaseModel):
     """Request model for fetching model ids from OpenAI-compatible endpoint."""
 
