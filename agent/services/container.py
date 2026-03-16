@@ -10,7 +10,7 @@ from agent.services.bot_manager import BotManager
 from agent.services.config_store import ConfigStore
 from agent.services.event_bus import EventBus
 from agent.services.pairing import PairingService
-from agent.services.registry import ServiceRegistry
+from agent.services.provider import services
 from agent.services.scheduler import SchedulerService
 from agent.services.secret_store import SecretStore
 from agent.services.user_store import UserStore
@@ -26,7 +26,7 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
         db_path: Optional db_path override for SchedulerStorage / SecretStore
         agent_factory: Dependency inject agent framework callback
     """
-    if ServiceRegistry.has(EventBus):
+    if services.has(EventBus):
         logger.debug("Services already initialized. Skipping.")
         return
 
@@ -73,20 +73,20 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
         event_bus=event_bus,
     )
 
-    # Register instance into Registry for dashboard/tools access via get_xxx() wrapper
-    ServiceRegistry.register(EventBus, event_bus)
-    ServiceRegistry.register(ConfigStore, config_store)
-    ServiceRegistry.register(SecretStore, secret_store)
-    ServiceRegistry.register(UserStore, user_store)
-    ServiceRegistry.register(AuthService, auth_service)
-    ServiceRegistry.register(PairingService, pairing_service)
-    ServiceRegistry.register(AgentRuntimeProvider, runtime_provider)
-    ServiceRegistry.register(BotManager, bot_manager)
-    ServiceRegistry.register(SchedulerService, scheduler)
-    ServiceRegistry.register(InterfaceRegistry, interface_registry)
+    # Register instance into Provider for dashboard/tools access via get_xxx() wrapper
+    services.register(EventBus, event_bus)
+    services.register(ConfigStore, config_store)
+    services.register(SecretStore, secret_store)
+    services.register(UserStore, user_store)
+    services.register(AuthService, auth_service)
+    services.register(PairingService, pairing_service)
+    services.register(AgentRuntimeProvider, runtime_provider)
+    services.register(BotManager, bot_manager)
+    services.register(SchedulerService, scheduler)
+    services.register(InterfaceRegistry, interface_registry)
 
     # Session manager shared across BashToolkits
     terminal_session_manager = TerminalSessionManager()
-    ServiceRegistry.register(TerminalSessionManager, terminal_session_manager)
+    services.register(TerminalSessionManager, terminal_session_manager)
 
     logger.info("Service container initialized successfully.")

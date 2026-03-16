@@ -25,25 +25,24 @@ Zed settings.json:
 Install: uv add httpx
 """
 
-import asyncio
 import ast
+import asyncio
 import json
 import os
 import sys
 import uuid
 
 import httpx
-
-from acp import run_agent, Client, update_agent_message_text, update_agent_thought_text
+from acp import Client, run_agent, update_agent_message_text, update_agent_thought_text
 from acp.helpers import start_tool_call, tool_terminal_ref, update_tool_call
 from acp.schema import (
+    AgentCapabilities,
+    Implementation,
     InitializeResponse,
     NewSessionResponse,
+    PromptCapabilities,
     PromptResponse,
     SetSessionConfigOptionResponse,
-    Implementation,
-    AgentCapabilities,
-    PromptCapabilities
 )
 
 PLATFORM_URL = os.environ.get("PLATFORM_URL", "http://localhost:8000")
@@ -302,7 +301,7 @@ class ACPProxy:
                     chunk_raw = line[6:]
                     if chunk_raw == "[DONE]":
                         break
-                    
+
                     try:
                         chunk_dict = json.loads(chunk_raw)
                         chunk = chunk_dict.get("text", "")
@@ -430,7 +429,7 @@ class ACPProxy:
 
                     if not chunk:
                         continue
-                    
+
                     if self.client:
                         # SDK automatically handles JSON-RPC notifications via session_update
                         await self.client.session_update(

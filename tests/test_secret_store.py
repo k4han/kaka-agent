@@ -2,7 +2,7 @@
 
 import os
 import tempfile
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -77,7 +77,7 @@ def test_migration(secret_store):
         "auth": {"jwt_secret": "old_secret"},
         "paired_channels": {"telegram": [{"id": 1}]}
     }
-    
+
     mock_saver = MagicMock()
 
     # Run migration explicitly passing data and saver

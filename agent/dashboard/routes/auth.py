@@ -7,7 +7,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from agent.config import settings
 from agent.services.auth import AuthService
 from agent.services.event_bus import Event, EventBus
-from agent.services.registry import ServiceRegistry
+from agent.services.provider import services
 
 from ..dependencies import require_auth
 from ..schemas import ChangePasswordRequest, LoginRequest
@@ -18,7 +18,7 @@ router = APIRouter(tags=["auth"])
 @router.get("/status")
 async def auth_status(session_token: Optional[str] = Cookie(None)):
     """Check current auth status (public — no auth required)."""
-    auth = ServiceRegistry.get(AuthService)
+    auth = services.get(AuthService)
     authenticated = False
     must_change = False
     username = None
@@ -28,7 +28,7 @@ async def auth_status(session_token: Optional[str] = Cookie(None)):
         payload = auth.verify_token(session_token)
         if payload:
             from agent.services.user_store import UserStore
-            user = ServiceRegistry.get(UserStore).get_by_id(payload.get("sub"))
+            user = services.get(UserStore).get_by_id(payload.get("sub"))
             if user and user.is_active:
                 authenticated = True
                 must_change = user.must_change_password
@@ -46,11 +46,11 @@ async def auth_status(session_token: Optional[str] = Cookie(None)):
 @router.post("/login")
 async def login(request: LoginRequest, response: Response):
     """Login with password. Sets HttpOnly session cookie."""
-    auth = ServiceRegistry.get(AuthService)
+    auth = services.get(AuthService)
     result = auth.login(request.username, request.password)
 
     if not result["ok"]:
-        event_bus = ServiceRegistry.get(EventBus)
+        event_bus = services.get(EventBus)
         await event_bus.publish(Event(
             type="audit",
             data={"action": "login_failed", "reason": result["error"]},
@@ -66,7 +66,7 @@ async def login(request: LoginRequest, response: Response):
         path="/",
     )
 
-    event_bus = ServiceRegistry.get(EventBus)
+    event_bus = services.get(EventBus)
     await event_bus.publish(Event(
         type="audit",
         data={"action": "login_success"},
@@ -85,7 +85,7 @@ async def change_password(
     auth_data: dict = Depends(require_auth),
 ):
     """Change admin password. Requires valid session."""
-    auth = ServiceRegistry.get(AuthService)
+    auth = services.get(AuthService)
 
     if len(request.new_password) < settings.auth.password_min_length:
         raise HTTPException(
@@ -110,7 +110,7 @@ async def change_password(
         path="/",
     )
 
-    event_bus = ServiceRegistry.get(EventBus)
+    event_bus = services.get(EventBus)
     await event_bus.publish(Event(
         type="audit",
         data={"action": "password_changed"},

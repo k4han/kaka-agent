@@ -132,9 +132,9 @@ def _get_config_store():
     """Get ConfigStore if service registry is initialized, otherwise return None."""
     try:
         from agent.services.config_store import ConfigStore
-        from agent.services.registry import ServiceRegistry
+        from agent.services.provider import services
 
-        return ServiceRegistry.get(ConfigStore)
+        return services.get(ConfigStore)
     except Exception:
         return None
 

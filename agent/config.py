@@ -1,6 +1,5 @@
 from enum import Enum
 from pathlib import Path
-from typing import Optional
 
 from pydantic import BaseModel, ConfigDict
 from pydantic_settings import BaseSettings
@@ -80,7 +79,7 @@ class DashboardConfig(BaseModel):
 
 class ACPConfig(BaseModel):
     """Cấu hình cho Agent Client Protocol (kết nối IDE/Editor)."""
-    
+
     enabled: bool = True
 
 

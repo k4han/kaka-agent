@@ -1,8 +1,10 @@
 import asyncio
+
 import pytest
-from datetime import datetime
-from agent.services.bot_manager import BotManager, BotStatus
+
 from agent.runtime.interface_registry import InterfaceRegistry
+from agent.services.bot_manager import BotManager, BotStatus
+
 
 class MockBot:
     def __init__(self, token="test"):
@@ -15,7 +17,7 @@ class MockBot:
         if self.crash_delay is not None:
             await asyncio.sleep(self.crash_delay)
             raise RuntimeError("Bot crashed during startup")
-        
+
         # Simulate blocking start (like telegram polling)
         self.is_running = True
         try:
@@ -45,14 +47,14 @@ def bot_manager():
 @pytest.mark.asyncio
 async def test_bot_register_and_start_success(bot_manager):
     bot_manager._register_raw("test_bot", create_mock_bot, token="abc")
-    
+
     # Start bot
     info = await bot_manager.start("test_bot")
-    
+
     assert info.status == BotStatus.RUNNING
     assert info.error is None
     assert info.started_at is not None
-    
+
     # Cleanup
     await bot_manager.stop_all()
 
@@ -75,11 +77,11 @@ async def test_bot_start_crash(bot_manager):
 async def test_bot_stop_transitions(bot_manager):
     bot_manager._register_raw("test_bot", create_mock_bot, token="abc")
     await bot_manager.start("test_bot")
-    
+
     info = await bot_manager.stop("test_bot")
     assert info.status == BotStatus.STOPPED
     assert info.started_at is None
-    
+
     # Cleanup
     await bot_manager.stop_all()
 
@@ -87,7 +89,7 @@ async def test_bot_stop_transitions(bot_manager):
 async def test_no_double_stop(bot_manager):
     # Create a bot and check if InterfaceRegistry receives it
     registry = InterfaceRegistry()
-    from unittest.mock import AsyncMock, MagicMock
+    from unittest.mock import MagicMock
     manager = BotManager(config_store=MagicMock(), event_bus=MagicMock(), interface_registry=registry)
 
     manager._register_raw("test_bot", create_mock_bot, token="abc")

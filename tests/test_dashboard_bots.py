@@ -6,7 +6,7 @@ from httpx import ASGITransport
 from agent.dashboard.app import setup_dashboard_routes
 from agent.dashboard.dependencies import require_auth
 from agent.services.bot_manager import BotInfo, BotManager, BotStatus
-from agent.services.registry import ServiceRegistry
+from agent.services.provider import services
 
 
 class _FakeBotManager:
@@ -22,9 +22,9 @@ class _FakeBotManager:
 
 @pytest.mark.asyncio
 async def test_dashboard_bot_start_does_not_pass_provider_model_snapshot():
-    ServiceRegistry.reset()
+    services.reset()
     fake_manager = _FakeBotManager()
-    ServiceRegistry.register(BotManager, fake_manager)
+    services.register(BotManager, fake_manager)
 
     app = FastAPI()
     setup_dashboard_routes(
@@ -47,4 +47,4 @@ async def test_dashboard_bot_start_does_not_pass_provider_model_snapshot():
     assert "provider" not in kwargs
     assert "model" not in kwargs
 
-    ServiceRegistry.reset()
+    services.reset()

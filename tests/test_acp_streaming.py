@@ -11,7 +11,7 @@ from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 
 from agent.interfaces.acp.interface import ACPInterface
 from agent.services.config_store import ConfigStore
-from agent.services.registry import ServiceRegistry
+from agent.services.provider import services
 from agent.services.secret_store import SecretStore
 
 
@@ -557,14 +557,14 @@ async def test_acp_prompt_stream_emits_structured_error_event():
 
 @pytest.mark.asyncio
 async def test_acp_new_session_refreshes_model_options_from_provider_db(tmp_path):
-    ServiceRegistry.reset()
+    services.reset()
 
     config_store = ConfigStore(config_dir=str(tmp_path / "config"))
     secret_store = SecretStore(db_path=str(tmp_path / "data" / "secrets.db"))
     config_store.set_secret_store(secret_store)
 
-    ServiceRegistry.register(ConfigStore, config_store)
-    ServiceRegistry.register(SecretStore, secret_store)
+    services.register(ConfigStore, config_store)
+    services.register(SecretStore, secret_store)
 
     # Initial provider in DB.
     config_store.set(
@@ -616,19 +616,19 @@ async def test_acp_new_session_refreshes_model_options_from_provider_db(tmp_path
     assert "zai/glm-4.7-flash" in values
     assert "my-gateway/gpt-4.1" in values
 
-    ServiceRegistry.reset()
+    services.reset()
 
 
 @pytest.mark.asyncio
 async def test_acp_prompt_rejects_stale_model_when_provider_removed_from_db(tmp_path):
-    ServiceRegistry.reset()
+    services.reset()
 
     config_store = ConfigStore(config_dir=str(tmp_path / "config"))
     secret_store = SecretStore(db_path=str(tmp_path / "data" / "secrets.db"))
     config_store.set_secret_store(secret_store)
 
-    ServiceRegistry.register(ConfigStore, config_store)
-    ServiceRegistry.register(SecretStore, secret_store)
+    services.register(ConfigStore, config_store)
+    services.register(SecretStore, secret_store)
 
     config_store.set(
         "agent.providers",
@@ -670,19 +670,19 @@ async def test_acp_prompt_rejects_stale_model_when_provider_removed_from_db(tmp_
 
     assert prompt.status_code == 409
     assert "no longer available" in prompt.json()["detail"]
-    ServiceRegistry.reset()
+    services.reset()
 
 
 @pytest.mark.asyncio
 async def test_acp_prompt_rejects_stale_model_when_provider_disabled(tmp_path):
-    ServiceRegistry.reset()
+    services.reset()
 
     config_store = ConfigStore(config_dir=str(tmp_path / "config"))
     secret_store = SecretStore(db_path=str(tmp_path / "data" / "secrets.db"))
     config_store.set_secret_store(secret_store)
 
-    ServiceRegistry.register(ConfigStore, config_store)
-    ServiceRegistry.register(SecretStore, secret_store)
+    services.register(ConfigStore, config_store)
+    services.register(SecretStore, secret_store)
 
     config_store.set(
         "agent.providers",
@@ -733,7 +733,7 @@ async def test_acp_prompt_rejects_stale_model_when_provider_disabled(tmp_path):
 
     assert prompt.status_code == 409
     assert "no longer available" in prompt.json()["detail"]
-    ServiceRegistry.reset()
+    services.reset()
 
 
 class _SessionCollector:

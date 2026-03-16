@@ -7,20 +7,20 @@ import agent.dashboard.routes.providers as provider_routes
 from agent.dashboard.app import setup_dashboard_routes
 from agent.dashboard.dependencies import require_auth
 from agent.services.config_store import ConfigStore
-from agent.services.registry import ServiceRegistry
+from agent.services.provider import services
 from agent.services.secret_store import SecretStore
 
 
 @pytest.fixture
 def dashboard_app(tmp_path):
-    ServiceRegistry.reset()
+    services.reset()
 
     config_store = ConfigStore(config_dir=str(tmp_path / "config"))
     secret_store = SecretStore(db_path=str(tmp_path / "data" / "secrets.db"))
     config_store.set_secret_store(secret_store)
 
-    ServiceRegistry.register(ConfigStore, config_store)
-    ServiceRegistry.register(SecretStore, secret_store)
+    services.register(ConfigStore, config_store)
+    services.register(SecretStore, secret_store)
 
     app = FastAPI()
     setup_dashboard_routes(app=app, provider=None, model=None, working_dir=".")
@@ -28,7 +28,7 @@ def dashboard_app(tmp_path):
 
     yield app, config_store, secret_store
 
-    ServiceRegistry.reset()
+    services.reset()
 
 
 @pytest.mark.asyncio

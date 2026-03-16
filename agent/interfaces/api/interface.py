@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from agent.config import settings
 from agent.interfaces.base import BaseInterface
 from agent.services.bot_manager import BotManager
-from agent.services.registry import ServiceRegistry
+from agent.services.provider import services
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ async def global_lifespan(app: FastAPI):
 
     # Cleanup logic moved from dashboard/app.py
     try:
-        bot_manager = ServiceRegistry.get(BotManager)
+        bot_manager = services.get(BotManager)
         if bot_manager:
             checkpointers_to_close = bot_manager.get_all_checkpoints()
             closed = set()
@@ -110,7 +110,7 @@ class ApiInterface(BaseInterface):
         @contextlib.contextmanager
         def _noop_capture_signals():
             yield
-        
+
         self._server.capture_signals = _noop_capture_signals
 
         logger.info(f"🚀 Starting Shared Server API at http://{self.host}:{self.port}")

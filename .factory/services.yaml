@@ -1,0 +1,8 @@
+commands:
+  install: uv sync
+  test: .venv\Scripts\python.exe -m pytest tests/ --tb=short -q
+  lint: .venv\Scripts\python.exe -m ruff check agent/ tests/
+  lint-fix: .venv\Scripts\python.exe -m ruff check --fix agent/ tests/
+  format: .venv\Scripts\python.exe -m ruff format agent/ tests/
+  typecheck: .venv\Scripts\python.exe -m ruff check agent/ tests/
+  run: .venv\Scripts\python.exe -m agent

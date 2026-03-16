@@ -3,19 +3,19 @@ from agent.providers.factory import (
     get_providers_config,
 )
 from agent.services.config_store import ConfigStore
-from agent.services.registry import ServiceRegistry
+from agent.services.provider import services
 from agent.services.secret_store import SecretStore
 
 
 def test_dashboard_configured_model_options_only_uses_agent_providers(tmp_path):
-    ServiceRegistry.reset()
+    services.reset()
 
     config_store = ConfigStore(config_dir=str(tmp_path / "config"))
     secret_store = SecretStore(db_path=str(tmp_path / "data" / "secrets.db"))
     config_store.set_secret_store(secret_store)
 
-    ServiceRegistry.register(ConfigStore, config_store)
-    ServiceRegistry.register(SecretStore, secret_store)
+    services.register(ConfigStore, config_store)
+    services.register(SecretStore, secret_store)
 
     config_store.set(
         "agent.providers",
@@ -56,18 +56,18 @@ def test_dashboard_configured_model_options_only_uses_agent_providers(tmp_path):
         "my-gateway/gpt-4.1-mini",
     ]
 
-    ServiceRegistry.reset()
+    services.reset()
 
 
 def test_runtime_provider_registry_uses_agent_providers_as_source_when_present(tmp_path):
-    ServiceRegistry.reset()
+    services.reset()
 
     config_store = ConfigStore(config_dir=str(tmp_path / "config"))
     secret_store = SecretStore(db_path=str(tmp_path / "data" / "secrets.db"))
     config_store.set_secret_store(secret_store)
 
-    ServiceRegistry.register(ConfigStore, config_store)
-    ServiceRegistry.register(SecretStore, secret_store)
+    services.register(ConfigStore, config_store)
+    services.register(SecretStore, secret_store)
 
     config_store.set(
         "agent.providers",
@@ -87,4 +87,4 @@ def test_runtime_provider_registry_uses_agent_providers_as_source_when_present(t
 
     assert set(providers.keys()) == {"my-gateway"}
 
-    ServiceRegistry.reset()
+    services.reset()

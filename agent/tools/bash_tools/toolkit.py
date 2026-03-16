@@ -3,7 +3,7 @@ from typing import Any, Dict, List
 from langchain_core.tools import StructuredTool
 
 from agent.core.runtime_context import get_current_working_dir
-from agent.services.registry import ServiceRegistry
+from agent.services.provider import services
 
 from .manager import TerminalSessionManager
 from .schemas import (
@@ -46,7 +46,7 @@ class BashToolkit:
 
     @property
     def _session_manager(self) -> TerminalSessionManager:
-        return ServiceRegistry.get(TerminalSessionManager)
+        return services.get(TerminalSessionManager)
 
     def _execute_terminal_command(
         self,

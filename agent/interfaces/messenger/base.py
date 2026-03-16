@@ -51,7 +51,7 @@ class BaseMessengerBot(BaseInterface):
         """
         self._bot_name = bot_name
         self._config_store = config_store
-        
+
         # Priority: Param > SecretStore > ConfigStore
         self.token = token
         if not self.token and secret_store:
@@ -136,8 +136,8 @@ class BaseMessengerBot(BaseInterface):
             # Publish event to increment message count
             try:
                 from agent.services.event_bus import Event, EventBus
-                from agent.services.registry import ServiceRegistry
-                event_bus = ServiceRegistry.get(EventBus)
+                from agent.services.provider import services
+                event_bus = services.get(EventBus)
                 if event_bus:
                     # Non-blocking publish with asyncio.create_task if needed, or await directly?
                     # Since process_message is async, we can await
@@ -168,8 +168,8 @@ class BaseMessengerBot(BaseInterface):
         # Publish event to increment message count sau khi stream xong
         try:
             from agent.services.event_bus import Event, EventBus
-            from agent.services.registry import ServiceRegistry
-            event_bus = ServiceRegistry.get(EventBus)
+            from agent.services.provider import services
+            event_bus = services.get(EventBus)
             if event_bus:
                 await event_bus.publish(
                     Event(type="bot_message_processed", data={"bot_name": self._bot_name})

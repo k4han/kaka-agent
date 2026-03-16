@@ -1,8 +1,7 @@
 """Tests for agent graph"""
-import pytest
 
-from agent.core.facade import AgentFacade
 from agent.config import settings
+from agent.core.facade import AgentFacade
 
 
 def test_settings_loaded():
@@ -12,6 +11,7 @@ def test_settings_loaded():
 
 
 from unittest.mock import MagicMock, patch
+
 
 def test_create_agent():
     """Test that agent can be created"""

@@ -1,9 +1,10 @@
+import pytest
+
 from agent.providers.factory import (
     create_llm,
     get_default_model_catalog,
     get_default_model_options,
 )
-import pytest
 
 
 def test_create_llm_infers_provider_from_legacy_model_hint(monkeypatch):

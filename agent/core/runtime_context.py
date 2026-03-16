@@ -7,12 +7,24 @@ from langchain_core.runnables import RunnableConfig
 from typing_extensions import TypedDict
 
 
+class InterfaceProfile(TypedDict, total=False):
+    """Per-interface configuration passed via RuntimeContext."""
+
+    interface_type: str
+    active_tools: list[str]
+    system_prompt_override: str | None
+
+
 class AgentRuntimeContext(TypedDict, total=False):
     """Request-scoped runtime context passed to LangGraph."""
 
     working_dir: str
     provider: str | None
     model: str | None
+    # Interface profile fields
+    interface_type: str
+    active_tools: list[str]
+    system_prompt_override: str | None
 
 
 _current_working_dir: ContextVar[Optional[str]] = ContextVar(
@@ -101,3 +113,44 @@ def resolve_working_dir(
 def reset_current_working_dir(token: Token) -> None:
     """Reset request-scoped working_dir back to previous value."""
     _current_working_dir.reset(token)
+
+
+def get_interface_type_from_runtime(runtime: Any = None) -> Optional[str]:
+    """Extract interface_type from LangGraph runtime context."""
+    if runtime is None:
+        return None
+
+    context = getattr(runtime, "context", None)
+    if not context:
+        return None
+
+    interface_type = context.get("interface_type")
+    return str(interface_type) if interface_type else None
+
+
+def get_active_tools_from_runtime(runtime: Any = None) -> list[str]:
+    """Extract active_tools from LangGraph runtime context. Returns empty list if not set."""
+    if runtime is None:
+        return []
+
+    context = getattr(runtime, "context", None)
+    if not context:
+        return []
+
+    active_tools = context.get("active_tools")
+    if not isinstance(active_tools, list):
+        return []
+    return active_tools
+
+
+def get_system_prompt_override_from_runtime(runtime: Any = None) -> Optional[str]:
+    """Extract system_prompt_override from LangGraph runtime context."""
+    if runtime is None:
+        return None
+
+    context = getattr(runtime, "context", None)
+    if not context:
+        return None
+
+    override = context.get("system_prompt_override")
+    return str(override) if override else None

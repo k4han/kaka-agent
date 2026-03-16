@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from agent.config import settings
 from agent.services.config_store import ConfigStore
-from agent.services.registry import ServiceRegistry
+from agent.services.provider import services
 
 from .dependencies import require_auth
 from .schemas import HealthResponse
@@ -116,7 +116,7 @@ def run_dashboard(
 
     # Khởi tạo ApiInterface thay cho FastAPI trực tiếp
     api_interface = ApiInterface(host=host, port=port)
-    
+
     # Khởi tạo DashboardInterface và gắn routes vào
     dashboard = DashboardInterface(
         app=api_interface.app,
@@ -124,9 +124,9 @@ def run_dashboard(
         model=model,
         working_dir=working_dir,
     )
-    
+
     # Resolve host/port: argument > config.yaml > defaults in settings
-    config_store = ServiceRegistry.get(ConfigStore)
+    config_store = services.get(ConfigStore)
 
 
     if host is None:

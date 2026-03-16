@@ -25,7 +25,7 @@ from agent.services.agent_runtime import AgentRuntimeProvider
 from agent.services.bot_manager import BotManager
 from agent.services.config_store import ConfigStore
 from agent.services.container import init_services
-from agent.services.registry import ServiceRegistry
+from agent.services.provider import services
 from agent.services.scheduler import SchedulerService
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -72,7 +72,7 @@ async def shutdown(interface_registry, bot_manager, scheduler):
             logger.info(f"💾 Flushed & closed {len(closed)} checkpointer(s)")
 
     try:
-        runtime_provider = ServiceRegistry.get(AgentRuntimeProvider)
+        runtime_provider = services.get(AgentRuntimeProvider)
         await runtime_provider.aclose()
     except Exception as e:
         logger.error(f"Error closing runtime provider: {e}", exc_info=True)
@@ -80,8 +80,8 @@ async def shutdown(interface_registry, bot_manager, scheduler):
     # 5. Close terminal sessions để tránh zombie processes
     try:
         from agent.tools.bash_tools.manager import TerminalSessionManager
-        if ServiceRegistry.has(TerminalSessionManager):
-            session_manager = ServiceRegistry.get(TerminalSessionManager)
+        if services.has(TerminalSessionManager):
+            session_manager = services.get(TerminalSessionManager)
             session_manager.close_all_sessions()
             logger.info("🖥️ Closed all terminal sessions")
     except Exception:
@@ -95,11 +95,11 @@ async def run_agent():
     # 1. Initialize Core Services
     init_services()
 
-    config_store = ServiceRegistry.get(ConfigStore)
-    runtime_provider = ServiceRegistry.get(AgentRuntimeProvider)
-    interface_registry = ServiceRegistry.get(InterfaceRegistry)
-    bot_manager = ServiceRegistry.get(BotManager)
-    scheduler = ServiceRegistry.get(SchedulerService)
+    config_store = services.get(ConfigStore)
+    runtime_provider = services.get(AgentRuntimeProvider)
+    interface_registry = services.get(InterfaceRegistry)
+    bot_manager = services.get(BotManager)
+    scheduler = services.get(SchedulerService)
 
     # 1.1 Set working directory
     # Resolve working_dir from config, with proper path handling for both Unix-style (~) and Windows paths

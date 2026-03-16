@@ -150,12 +150,12 @@ class TaskToolkit:
 
         toolkits = toolkits or ["web"]
         prompt = system_prompt or DEFAULT_SUB_AGENT_PROMPT
-        
+
         # Ưu tiên runtime provider/model từ config (nếu có), fallback về instance values
         cfg = (config or {}).get("configurable", {}) if isinstance(config, dict) else {}
         runtime_provider = cfg.get("provider") or self.provider
         runtime_model = cfg.get("model") or self.model
-        
+
         model_to_use = runtime_model
         resolved_root_dir = resolve_working_dir(config=config, fallback=self.root_dir)
 

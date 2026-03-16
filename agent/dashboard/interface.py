@@ -4,7 +4,6 @@ import asyncio
 import logging
 from typing import Optional
 
-from agent.config import settings
 from agent.core.facade import AgentFacade
 from agent.interfaces.base import BaseInterface
 

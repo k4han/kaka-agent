@@ -14,7 +14,7 @@ from agent.providers.factory import (
     get_builtin_provider_specs,
 )
 from agent.services.config_store import ConfigStore
-from agent.services.registry import ServiceRegistry
+from agent.services.provider import services
 from agent.services.secret_store import SecretStore
 
 from ..schemas import (
@@ -91,7 +91,7 @@ async def list_builtin_providers():
 @router.get("")
 async def list_configured_providers():
     """Return currently configured providers with secret-state metadata."""
-    config_store = ServiceRegistry.get(ConfigStore)
+    config_store = services.get(ConfigStore)
     provider_map = _get_provider_map(config_store)
 
     output = [
@@ -105,7 +105,7 @@ async def list_configured_providers():
 @router.post("")
 async def create_provider(request: ProviderCreateRequest):
     """Create provider config for dashboard-managed runtime providers."""
-    config_store = ServiceRegistry.get(ConfigStore)
+    config_store = services.get(ConfigStore)
     provider_map = _get_provider_map(config_store)
     builtin_specs = get_builtin_provider_specs()
 
@@ -200,7 +200,7 @@ async def create_provider(request: ProviderCreateRequest):
 @router.put("/{provider_id}")
 async def update_provider(provider_id: str, request: ProviderUpdateRequest):
     """Update an existing provider config."""
-    config_store = ServiceRegistry.get(ConfigStore)
+    config_store = services.get(ConfigStore)
     provider_map = _get_provider_map(config_store)
     normalized_id = str(provider_id or "").strip()
 
@@ -248,7 +248,7 @@ async def update_provider(provider_id: str, request: ProviderUpdateRequest):
 @router.delete("/{provider_id}")
 async def delete_provider(provider_id: str):
     """Delete provider config and attached provider secret."""
-    config_store = ServiceRegistry.get(ConfigStore)
+    config_store = services.get(ConfigStore)
     provider_map = _get_provider_map(config_store)
     normalized_id = str(provider_id or "").strip()
 
@@ -259,8 +259,8 @@ async def delete_provider(provider_id: str):
     _save_provider_map(config_store, provider_map)
     _invalidate_runtime_llm_cache()
 
-    if ServiceRegistry.has(SecretStore):
-        secret_store = ServiceRegistry.get(SecretStore)
+    if services.has(SecretStore):
+        secret_store = services.get(SecretStore)
         secret_store.delete(f"agent.providers.{normalized_id}.api_key")
 
     return {"status": "deleted", "provider_id": normalized_id}

@@ -163,10 +163,10 @@ class BotManager:
         # Resolve token: secret_store (SQL) → config_store (YAML)
         token = ""
         if self._config_store:
-            from agent.services.registry import ServiceRegistry
+            from agent.services.provider import services
             from agent.services.secret_store import SecretStore
             try:
-                secret_store = ServiceRegistry.get(SecretStore)
+                secret_store = services.get(SecretStore)
                 token = secret_store.get(f"bots.{name}.token", "")
             except Exception:
                 pass
@@ -257,16 +257,16 @@ class BotManager:
         if name not in self._bot_instances:
             factory = self._bot_factories[name]
             config = self._bot_configs[name]
-            
+
             # Inject pairing_service & event_bus if the factory supports it
             sig = inspect.signature(factory)
             kwargs = dict(config)
-            
+
             if "pairing_service" in sig.parameters and self._pairing_service:
                 kwargs["pairing_service"] = self._pairing_service
             if "event_bus" in sig.parameters and self._event_bus:
                 kwargs["event_bus"] = self._event_bus
-                
+
             bot = factory(**kwargs)
             self._bot_instances[name] = bot
             logger.info(f"Bot '{name}' instantiated, ready for task delegation")
