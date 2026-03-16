@@ -2,11 +2,11 @@
 
 from fastapi import APIRouter, HTTPException
 
-from agent.providers.factory import get_default_model_catalog
+from agent.providers.factory import get_dashboard_configured_model_catalog
 from agent.services.config_store import ConfigStore
 from agent.services.registry import ServiceRegistry
 
-from ..schemas import ConfigUpdateRequest, ModelCatalogUpdateRequest
+from ..schemas import ConfigUpdateRequest
 
 router = APIRouter(tags=["config"])
 
@@ -20,39 +20,25 @@ async def get_config():
 
 @router.get("/models")
 async def get_model_catalog():
-    """Get raw model catalog from config, with normalized runtime fallback."""
-    config_store = ServiceRegistry.get(ConfigStore)
-    configured_models = config_store.get("agent.models") or []
-    if isinstance(configured_models, list) and configured_models:
-        return {"models": configured_models}
-
+    """Get model catalog from the single source of truth: agent.providers."""
     return {
-        "models": get_default_model_catalog(include_unconfigured=True),
+        "models": get_dashboard_configured_model_catalog(include_unconfigured=True),
     }
 
 
 @router.post("/models")
-async def update_model_catalog(request: ModelCatalogUpdateRequest):
-    """Replace model catalog list used by ACP picker and dashboard."""
-    config_store = ServiceRegistry.get(ConfigStore)
-    normalized_models = get_default_model_catalog(
-        configured_models=request.models,
-        include_unconfigured=True,
+async def update_model_catalog():
+    """Legacy endpoint disabled: model catalog is now derived from agent.providers."""
+    raise HTTPException(
+        status_code=400,
+        detail="Model catalog is managed via /api/providers only.",
     )
-    config_store.set("agent.models", normalized_models)
-    return {"status": "updated", "count": len(normalized_models)}
 
 
 @router.get("/models/options")
 async def get_model_options():
-    """Get normalized model options for UI selectors."""
-    config_store = ServiceRegistry.get(ConfigStore)
-    configured_models = config_store.get("agent.models") or []
-
-    options = get_default_model_catalog(
-        configured_models=configured_models,
-        include_unconfigured=True,
-    )
+    """Get normalized model options for UI selectors from agent.providers only."""
+    options = get_dashboard_configured_model_catalog(include_unconfigured=True)
     return {"options": options}
 
 

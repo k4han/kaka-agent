@@ -18,15 +18,12 @@ logger = logging.getLogger(__name__)
 def _build_default_config() -> Dict[str, Any]:
     """Build DEFAULT_CONFIG from settings — no hardcoded defaults here."""
     from agent.config import settings
-    from agent.providers.factory import get_default_model_catalog
-
-    default_models = get_default_model_catalog(include_unconfigured=True)
 
     return {
         "agent": {
 
             "default_model": settings.default_model,
-            "models": default_models,
+            "providers": {},
             "recursion_limit": settings.recursion_limit,
         },
         "bots": settings.bots.model_dump(),
@@ -142,6 +139,14 @@ class ConfigStore:
 
         # Override by settings dynamically if not exist in yaml/secrets
         if value is None:
+            if self._secret_store:
+                try:
+                    secret_value = self._secret_store.get(key)
+                    if secret_value is not None:
+                        return secret_value
+                except Exception:
+                    pass
+
             # Fallback to settings lookup
             from agent.config import settings
             val_from_settings = settings

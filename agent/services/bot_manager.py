@@ -1,6 +1,7 @@
 """Bot Manager - Manages lifecycle of messenger bots"""
 
 import asyncio
+import inspect
 import logging
 from contextlib import suppress
 from dataclasses import dataclass
@@ -75,7 +76,8 @@ class BotManager:
             return
 
         async def event_loop():
-            queue = await self._event_bus.subscribe()
+            subscribe_result = self._event_bus.subscribe()
+            queue = await subscribe_result if inspect.isawaitable(subscribe_result) else subscribe_result
             try:
                 while True:
                     event = await queue.get()
@@ -99,16 +101,29 @@ class BotManager:
                                     logger.error(f"Failed to send notification via {bot_name}: {e}")
                     queue.task_done()
             except asyncio.CancelledError:
-                await self._event_bus.unsubscribe(queue)
+                unsubscribe_result = self._event_bus.unsubscribe(queue)
+                if inspect.isawaitable(unsubscribe_result):
+                    await unsubscribe_result
 
         # Start listener task — only works if there is a running event loop
         try:
             task = asyncio.get_running_loop().create_task(event_loop())
+            task.add_done_callback(self._on_listener_task_done)
             # Store to prevent garbage collection and allow cleanup if needed
             self._listener_task = task
         except RuntimeError:
             # No running event loop (e.g. during unit tests) — listeners will be set up on first start
             self._pending_listener = event_loop
+
+    @staticmethod
+    def _on_listener_task_done(task: asyncio.Task) -> None:
+        """Consume listener task exceptions to avoid unhandled task warnings."""
+        try:
+            task.result()
+        except asyncio.CancelledError:
+            return
+        except Exception:
+            logger.exception("BotManager event listener stopped unexpectedly")
 
     async def shutdown(self) -> None:
         """Stop all bots and cleanup background event listeners."""
@@ -244,7 +259,6 @@ class BotManager:
             config = self._bot_configs[name]
             
             # Inject pairing_service & event_bus if the factory supports it
-            import inspect
             sig = inspect.signature(factory)
             kwargs = dict(config)
             
@@ -286,6 +300,16 @@ class BotManager:
 
             # Delegate completely to InterfaceRegistry
             await self._interface_registry.register(name, bot, auto_start=True)
+
+            # Detect immediate startup failures from interface task before reporting RUNNING.
+            tasks = getattr(self._interface_registry, "_tasks", {})
+            task = tasks.get(name) if isinstance(tasks, dict) else None
+            if isinstance(task, asyncio.Task):
+                await asyncio.sleep(0)
+                if task.done():
+                    exc = task.exception()
+                    if exc:
+                        raise exc
 
             info.status = BotStatus.RUNNING
             info.started_at = datetime.now()

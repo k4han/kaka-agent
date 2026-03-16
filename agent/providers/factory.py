@@ -523,6 +523,9 @@ def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
         if len(default_parts) == 2:
             provider = default_parts[0]
 
+    provider = str(provider or "").strip() or None
+    model = str(model or "").strip() or None
+
     if not provider:
         raise ValueError("Cannot determine provider. Please configure 'provider/model' or pass provider parameter.")
 
@@ -543,7 +546,12 @@ def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
         )
 
     config = providers_config[provider]
-    model_name = model or config["default_model"]
+    model_name = str(model or config["default_model"] or "").strip()
+    if not model_name:
+        raise ValueError(
+            f"Provider '{provider}' has no model configured. "
+            "Please set a non-empty default_model or pass model explicitly."
+        )
 
     factory_fn = config.get("factory", _openai_factory)
     return factory_fn(model_name, config)

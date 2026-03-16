@@ -243,10 +243,15 @@ class ACPProxy:
 
     async def set_config_option(self, config_id: str, session_id: str, value: str, **kwargs) -> SetSessionConfigOptionResponse:
         """Forward config updates to ACP server and keep a local fallback cache."""
+        normalized_value = value
+        if isinstance(value, dict):
+            normalized_value = value.get("value") or value.get("currentValue") or value.get("id") or ""
+        normalized_value = str(normalized_value or "").strip()
+
         try:
             response = await self.http_client.post(
                 f"/acp/sessions/{session_id}/config-options",
-                json={"config_id": config_id, "value": value},
+                json={"config_id": config_id, "value": normalized_value},
             )
             response.raise_for_status()
 
@@ -270,8 +275,8 @@ class ACPProxy:
                     for item in copied_option.get("options") or []
                     if isinstance(item, dict) and "value" in item
                 }
-                if value in allowed_values:
-                    copied_option["currentValue"] = value
+                if normalized_value in allowed_values:
+                    copied_option["currentValue"] = normalized_value
             next_options.append(copied_option)
 
         self._session_config_options[session_id] = next_options

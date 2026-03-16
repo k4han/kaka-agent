@@ -10,6 +10,9 @@ from httpx import ASGITransport
 from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 
 from agent.interfaces.acp.interface import ACPInterface
+from agent.services.config_store import ConfigStore
+from agent.services.registry import ServiceRegistry
+from agent.services.secret_store import SecretStore
 
 
 def _load_proxy_module():
@@ -138,6 +141,22 @@ class _FakeFacadeACPStream:
 
     async def chat(self, message: str, thread_id: str, **metadata):
         return "Hello world"
+
+    @staticmethod
+    def classify_stream_event(last_msg):
+        from agent.core.facade import AgentFacade
+
+        return AgentFacade.classify_stream_event(last_msg)
+
+
+class _FakeFacadeRaisingStream:
+    async def stream_chat(self, message: str, thread_id: str, **metadata):
+        raise RuntimeError("boom")
+        if False:
+            yield {}
+
+    async def chat(self, message: str, thread_id: str, **metadata):
+        return "unused"
 
     @staticmethod
     def classify_stream_event(last_msg):
@@ -341,6 +360,380 @@ async def test_acp_set_config_option_updates_session_model_and_uses_runtime_mode
     assert facade.calls
     assert facade.calls[-1]["model"] == "zai/glm-4.5-flash"
     assert facade.calls[-1]["provider"] == "zai"
+
+
+@pytest.mark.asyncio
+async def test_acp_set_config_option_accepts_dict_value_and_updates_runtime_model():
+    app = FastAPI()
+    facade = _FakeRuntimeModelFacade()
+
+    interface = ACPInterface(
+        facade=facade,
+        app=app,
+        provider="zai",
+        model="zai/glm-4.7-flash",
+        model_options=["zai/glm-4.7-flash", "zai/glm-4.5-flash"],
+    )
+    interface._register_routes()
+
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        create = await client.post(
+            "/acp/sessions", json={"cwd": ".", "proxy_session_id": "acp_switch_dict_1"}
+        )
+        assert create.status_code == 200
+
+        set_config = await client.post(
+            "/acp/sessions/acp_switch_dict_1/config-options",
+            json={"config_id": "model", "value": {"value": "zai/glm-4.5-flash"}},
+        )
+        assert set_config.status_code == 200
+        payload = set_config.json()
+        assert payload["config_options"][0]["currentValue"] == "zai/glm-4.5-flash"
+
+        async with client.stream(
+            "POST", "/acp/sessions/acp_switch_dict_1/prompt", json={"text": "hi"}
+        ) as response:
+            lines = [
+                line
+                async for line in response.aiter_lines()
+                if line.startswith("data: ")
+            ]
+
+    decoded = []
+    for line in lines:
+        raw = line[6:]
+        if raw == "[DONE]":
+            continue
+        decoded.append(json.loads(raw))
+
+    assert any(item.get("text") == "model=zai/glm-4.5-flash" for item in decoded)
+    assert facade.calls
+    assert facade.calls[-1]["model"] == "zai/glm-4.5-flash"
+
+
+@pytest.mark.asyncio
+async def test_acp_set_config_option_accepts_short_model_name_and_switches_provider():
+    app = FastAPI()
+    facade = _FakeRuntimeModelFacade()
+
+    interface = ACPInterface(
+        facade=facade,
+        app=app,
+        provider="zai",
+        model="zai/glm-4.7-flash",
+        model_options=["zai/glm-4.7-flash", "my-gateway/gpt-4.1"],
+    )
+    interface._register_routes()
+
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        create = await client.post(
+            "/acp/sessions", json={"cwd": ".", "proxy_session_id": "acp_switch_short_name_1"}
+        )
+        assert create.status_code == 200
+
+        set_config = await client.post(
+            "/acp/sessions/acp_switch_short_name_1/config-options",
+            json={"config_id": "model", "value": "gpt-4.1"},
+        )
+        assert set_config.status_code == 200
+        payload = set_config.json()
+        assert payload["config_options"][0]["currentValue"] == "my-gateway/gpt-4.1"
+
+        async with client.stream(
+            "POST", "/acp/sessions/acp_switch_short_name_1/prompt", json={"text": "hi"}
+        ) as response:
+            lines = [
+                line
+                async for line in response.aiter_lines()
+                if line.startswith("data: ")
+            ]
+
+    decoded = []
+    for line in lines:
+        raw = line[6:]
+        if raw == "[DONE]":
+            continue
+        decoded.append(json.loads(raw))
+
+    assert any(item.get("text") == "model=my-gateway/gpt-4.1" for item in decoded)
+    assert facade.calls
+    assert facade.calls[-1]["provider"] == "my-gateway"
+    assert facade.calls[-1]["model"] == "my-gateway/gpt-4.1"
+
+
+@pytest.mark.asyncio
+async def test_acp_set_config_option_rejects_unknown_model_value():
+    app = FastAPI()
+    interface = ACPInterface(
+        facade=_FakeFacadeFallback(),
+        app=app,
+        provider="zai",
+        model="zai/glm-4.7-flash",
+        model_options=["zai/glm-4.7-flash"],
+    )
+    interface._register_routes()
+
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        create = await client.post(
+            "/acp/sessions", json={"cwd": ".", "proxy_session_id": "acp_unknown_model_1"}
+        )
+        assert create.status_code == 200
+
+        set_config = await client.post(
+            "/acp/sessions/acp_unknown_model_1/config-options",
+            json={"config_id": "model", "value": "does-not-exist"},
+        )
+
+    assert set_config.status_code == 400
+    assert "not valid" in set_config.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_acp_set_config_option_rejects_ambiguous_short_model_name():
+    app = FastAPI()
+    interface = ACPInterface(
+        facade=_FakeFacadeFallback(),
+        app=app,
+        provider="zai",
+        model="zai/glm-4.7-flash",
+        model_options=["gateway-a/gpt-4.1", "gateway-b/gpt-4.1"],
+    )
+    interface._register_routes()
+
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        create = await client.post(
+            "/acp/sessions", json={"cwd": ".", "proxy_session_id": "acp_ambiguous_model_1"}
+        )
+        assert create.status_code == 200
+
+        set_config = await client.post(
+            "/acp/sessions/acp_ambiguous_model_1/config-options",
+            json={"config_id": "model", "value": "gpt-4.1"},
+        )
+
+    assert set_config.status_code == 400
+    assert "ambiguous" in set_config.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_acp_prompt_stream_emits_structured_error_event():
+    app = FastAPI()
+    interface = ACPInterface(facade=_FakeFacadeRaisingStream(), app=app)
+    interface._register_routes()
+
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        create = await client.post(
+            "/acp/sessions", json={"cwd": ".", "proxy_session_id": "acp_error_event_1"}
+        )
+        assert create.status_code == 200
+
+        async with client.stream(
+            "POST", "/acp/sessions/acp_error_event_1/prompt", json={"text": "hi"}
+        ) as response:
+            lines = [
+                line
+                async for line in response.aiter_lines()
+                if line.startswith("data: ")
+            ]
+
+    decoded = []
+    for line in lines:
+        raw = line[6:]
+        if raw == "[DONE]":
+            continue
+        decoded.append(json.loads(raw))
+
+    assert decoded
+    assert decoded[-1]["event_type"] == "error"
+    assert "boom" in decoded[-1]["text"]
+    assert decoded[-1]["tool_calls"] == []
+    assert decoded[-1]["tool_result"] is None
+
+
+@pytest.mark.asyncio
+async def test_acp_new_session_refreshes_model_options_from_provider_db(tmp_path):
+    ServiceRegistry.reset()
+
+    config_store = ConfigStore(config_dir=str(tmp_path / "config"))
+    secret_store = SecretStore(db_path=str(tmp_path / "data" / "secrets.db"))
+    config_store.set_secret_store(secret_store)
+
+    ServiceRegistry.register(ConfigStore, config_store)
+    ServiceRegistry.register(SecretStore, secret_store)
+
+    # Initial provider in DB.
+    config_store.set(
+        "agent.providers",
+        {
+            "zai": {
+                "type": "builtin",
+                "provider_id": "zai",
+                "builtin_key": "zai",
+                "enabled": True,
+                "models": ["glm-4.7-flash"],
+            }
+        },
+    )
+    config_store.set("agent.providers.zai.api_key", "zai-key")
+
+    app = FastAPI()
+    interface = ACPInterface(
+        facade=_FakeFacadeFallback(),
+        app=app,
+        provider="zai",
+        model="zai/glm-4.7-flash",
+        model_options=["zai/glm-4.7-flash"],
+    )
+    interface._register_routes()
+
+    # Add new provider after ACP interface has already started.
+    config_store.set(
+        "agent.providers.my-gateway",
+        {
+            "type": "openai_compatible",
+            "provider_id": "my-gateway",
+            "enabled": True,
+            "models": ["gpt-4.1"],
+            "base_url": "https://example.com/v1",
+        },
+    )
+    config_store.set("agent.providers.my-gateway.api_key", "gw-key")
+
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        create = await client.post(
+            "/acp/sessions", json={"cwd": ".", "proxy_session_id": "acp_dynamic_models_1"}
+        )
+
+    assert create.status_code == 200
+    model_option = create.json()["config_options"][0]
+    values = [item["value"] for item in model_option["options"]]
+    assert "zai/glm-4.7-flash" in values
+    assert "my-gateway/gpt-4.1" in values
+
+    ServiceRegistry.reset()
+
+
+@pytest.mark.asyncio
+async def test_acp_prompt_rejects_stale_model_when_provider_removed_from_db(tmp_path):
+    ServiceRegistry.reset()
+
+    config_store = ConfigStore(config_dir=str(tmp_path / "config"))
+    secret_store = SecretStore(db_path=str(tmp_path / "data" / "secrets.db"))
+    config_store.set_secret_store(secret_store)
+
+    ServiceRegistry.register(ConfigStore, config_store)
+    ServiceRegistry.register(SecretStore, secret_store)
+
+    config_store.set(
+        "agent.providers",
+        {
+            "zai": {
+                "type": "builtin",
+                "provider_id": "zai",
+                "builtin_key": "zai",
+                "enabled": True,
+                "models": ["glm-4.7-flash"],
+            }
+        },
+    )
+    config_store.set("agent.providers.zai.api_key", "zai-key")
+
+    app = FastAPI()
+    interface = ACPInterface(
+        facade=_FakeFacadeFallback(),
+        app=app,
+        provider="zai",
+        model="zai/glm-4.7-flash",
+        model_options=["zai/glm-4.7-flash"],
+    )
+    interface._register_routes()
+
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        create = await client.post(
+            "/acp/sessions", json={"cwd": ".", "proxy_session_id": "acp_stale_removed_1"}
+        )
+        assert create.status_code == 200
+
+        config_store.set("agent.providers", {})
+
+        prompt = await client.post(
+            "/acp/sessions/acp_stale_removed_1/prompt",
+            json={"text": "hi"},
+        )
+
+    assert prompt.status_code == 409
+    assert "no longer available" in prompt.json()["detail"]
+    ServiceRegistry.reset()
+
+
+@pytest.mark.asyncio
+async def test_acp_prompt_rejects_stale_model_when_provider_disabled(tmp_path):
+    ServiceRegistry.reset()
+
+    config_store = ConfigStore(config_dir=str(tmp_path / "config"))
+    secret_store = SecretStore(db_path=str(tmp_path / "data" / "secrets.db"))
+    config_store.set_secret_store(secret_store)
+
+    ServiceRegistry.register(ConfigStore, config_store)
+    ServiceRegistry.register(SecretStore, secret_store)
+
+    config_store.set(
+        "agent.providers",
+        {
+            "zai": {
+                "type": "builtin",
+                "provider_id": "zai",
+                "builtin_key": "zai",
+                "enabled": True,
+                "models": ["glm-4.7-flash"],
+            }
+        },
+    )
+    config_store.set("agent.providers.zai.api_key", "zai-key")
+
+    app = FastAPI()
+    interface = ACPInterface(
+        facade=_FakeFacadeFallback(),
+        app=app,
+        provider="zai",
+        model="zai/glm-4.7-flash",
+        model_options=["zai/glm-4.7-flash"],
+    )
+    interface._register_routes()
+
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        create = await client.post(
+            "/acp/sessions", json={"cwd": ".", "proxy_session_id": "acp_stale_disabled_1"}
+        )
+        assert create.status_code == 200
+
+        config_store.set(
+            "agent.providers.zai",
+            {
+                "type": "builtin",
+                "provider_id": "zai",
+                "builtin_key": "zai",
+                "enabled": False,
+                "models": ["glm-4.7-flash"],
+            },
+        )
+
+        prompt = await client.post(
+            "/acp/sessions/acp_stale_disabled_1/prompt",
+            json={"text": "hi"},
+        )
+
+    assert prompt.status_code == 409
+    assert "no longer available" in prompt.json()["detail"]
+    ServiceRegistry.reset()
 
 
 class _SessionCollector:

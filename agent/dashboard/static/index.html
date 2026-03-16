@@ -115,6 +115,11 @@
                     <span class="nav-icon">⚙️</span>
                     <span class="nav-label" x-show="!sidebarCollapsed">Config</span>
                 </button>
+                <button class="nav-item" :class="{ active: page === 'providers' }"
+                    @click="page = 'providers'; loadProviders()">
+                    <span class="nav-icon">🧩</span>
+                    <span class="nav-label" x-show="!sidebarCollapsed">Providers</span>
+                </button>
                 <button class="nav-item" :class="{ active: page === 'channels' }"
                     @click="page = 'channels'; loadChannels()">
                     <span class="nav-icon">🔗</span>
@@ -157,6 +162,8 @@
                 @click="page = 'schedules'; loadSchedules(); mobileMenuOpen = false">📅 Schedules</button>
             <button class="nav-item" :class="{ active: page === 'config' }"
                 @click="page = 'config'; mobileMenuOpen = false">⚙️ Config</button>
+            <button class="nav-item" :class="{ active: page === 'providers' }"
+                @click="page = 'providers'; loadProviders(); mobileMenuOpen = false">🧩 Providers</button>
             <button class="nav-item" :class="{ active: page === 'channels' }"
                 @click="page = 'channels'; loadChannels(); mobileMenuOpen = false">🔗 Channels</button>
             <button class="nav-item" :class="{ active: page === 'logs' }"
@@ -264,12 +271,16 @@
                         <div class="chat-toolbar">
                             <div class="chat-toolbar-meta">
                                 <h3>Admin Chat</h3>
-                                <span class="chat-session-inline mono" x-show="chatSessionId" x-text="'Session: ' + chatSessionId"></span>
+                                <span class="chat-session-inline mono" x-show="chatSessionId"
+                                    x-text="'Session: ' + chatSessionId"></span>
                             </div>
                             <div class="actions-bar">
-                                <button class="btn btn-secondary" @click="loadChatHistory()" :disabled="chatLoading || !chatSessionId">↻ Reload</button>
-                                <button class="btn btn-secondary" @click="stopChatStream()" :disabled="!chatLoading">■ Stop</button>
-                                <button class="btn btn-danger" @click="clearChatHistory()" :disabled="chatLoading || !chatSessionId">🗑 Clear</button>
+                                <button class="btn btn-secondary" @click="loadChatHistory()"
+                                    :disabled="chatLoading || !chatSessionId">↻ Reload</button>
+                                <button class="btn btn-secondary" @click="stopChatStream()" :disabled="!chatLoading">■
+                                    Stop</button>
+                                <button class="btn btn-danger" @click="clearChatHistory()"
+                                    :disabled="chatLoading || !chatSessionId">🗑 Clear</button>
                             </div>
                         </div>
 
@@ -280,10 +291,12 @@
                                 <div :class="chatMessageClass(msg.type)">
                                     <template x-if="msg.type === 'tool_group'">
                                         <div>
-                                            <button type="button" class="tool-group-toggle" @click="toggleToolGroup(msg.id)">
+                                            <button type="button" class="tool-group-toggle"
+                                                @click="toggleToolGroup(msg.id)">
                                                 <span class="chat-role">tool usage</span>
                                                 <span class="tool-group-summary" x-text="msg.text"></span>
-                                                <span class="tool-group-chevron" x-text="msg.expanded ? '▾' : '▸'"></span>
+                                                <span class="tool-group-chevron"
+                                                    x-text="msg.expanded ? '▾' : '▸'"></span>
                                             </button>
                                             <div class="tool-group-items" x-show="msg.expanded" x-transition>
                                                 <template x-for="item in msg.items" :key="item.id">
@@ -291,10 +304,12 @@
                                                         <div class="tool-group-item-label" x-text="item.type"></div>
                                                         <div class="chat-message-body" x-text="item.text"></div>
                                                         <template x-if="item.tool_calls && item.tool_calls.length > 0">
-                                                            <pre class="chat-tool-data" x-text="JSON.stringify(item.tool_calls, null, 2)"></pre>
+                                                            <pre class="chat-tool-data"
+                                                                x-text="JSON.stringify(item.tool_calls, null, 2)"></pre>
                                                         </template>
                                                         <template x-if="item.tool_result">
-                                                            <pre class="chat-tool-data" x-text="formatToolResult(item.tool_result.output)"></pre>
+                                                            <pre class="chat-tool-data"
+                                                                x-text="formatToolResult(item.tool_result.output)"></pre>
                                                         </template>
                                                     </div>
                                                 </template>
@@ -314,10 +329,13 @@
                         </div>
 
                         <form class="chat-form" @submit.prevent="sendChatMessage()">
-                            <textarea x-ref="chatInput" x-model="chatInput" @input="resizeChatInput($el)" @keydown="handleChatInputKeydown($event)" rows="3" placeholder="Nhập prompt cho agent..." :disabled="chatLoading"></textarea>
+                            <textarea x-ref="chatInput" x-model="chatInput" @input="resizeChatInput($el)"
+                                @keydown="handleChatInputKeydown($event)" rows="3"
+                                placeholder="Nhập prompt cho agent..." :disabled="chatLoading"></textarea>
                             <div class="chat-form-actions chat-form-inline-actions">
                                 <span class="chat-status" x-show="chatLoading" x-text="'Đang stream...'"></span>
-                                <button type="submit" class="btn btn-primary" :disabled="chatLoading || !chatInput.trim()">Send</button>
+                                <button type="submit" class="btn btn-primary"
+                                    :disabled="chatLoading || !chatInput.trim()">Send</button>
                             </div>
                         </form>
                     </div>
@@ -571,18 +589,159 @@
                                 @click="saveConfigKey('agent.default_model', configForm.defaultModel)">Save</button>
                         </div>
                     </div>
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label>Model Catalog (mỗi dòng: provider/model)</label>
-                            <textarea x-model="configForm.modelCatalogText" rows="6"
-                                placeholder="zai/glm-4.7-flash&#10;zai/glm-4.5-flash&#10;openrouter/x-ai/grok-4.1-fast"></textarea>
+                </div>
+            </div>
+
+            <!-- ==================== Providers Page ==================== -->
+            <div x-show="page === 'providers'" x-transition>
+                <div class="section-card">
+                    <div class="actions-bar">
+                        <h3>Models đã cấu hình</h3>
+                        <button class="btn btn-secondary" @click="loadProviders(); loadModelOptions()">↻
+                            Refresh</button>
+                    </div>
+                    <div class="table-wrapper">
+                        <table class="data-table" x-show="providers.length > 0">
+                            <thead>
+                                <tr>
+                                    <th>Provider</th>
+                                    <th>Type</th>
+                                    <th>Models</th>
+                                    <th>API Key</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template x-for="provider in providers" :key="provider.provider_id">
+                                    <tr>
+                                        <td>
+                                            <div class="mono" x-text="provider.provider_id"></div>
+                                            <div x-text="provider.display_name || provider.provider_id"></div>
+                                        </td>
+                                        <td x-text="provider.type"></td>
+                                        <td class="mono" x-text="providerModelsPreview(provider) || '-'"
+                                            :title="providerModelsPreview(provider)"></td>
+                                        <td x-text="provider.api_key_configured ? 'Configured' : 'Missing'"></td>
+                                        <td>
+                                            <span class="status-badge"
+                                                :class="provider.enabled !== false ? 'running' : 'stopped'"
+                                                x-text="provider.enabled !== false ? 'Enabled' : 'Disabled'"></span>
+                                        </td>
+                                        <td class="cell-actions">
+                                            <button class="btn-icon" title="Edit"
+                                                @click="startEditProvider(provider)">✎</button>
+                                            <button class="btn-icon btn-icon-danger" title="Delete"
+                                                @click="deleteProvider(provider.provider_id)">🗑</button>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                        <div x-show="providers.length === 0 && !providersLoading" class="empty-state">
+                            Chưa có provider nào được cấu hình.
+                        </div>
+                        <div x-show="providersLoading" class="empty-state">
+                            Đang tải danh sách providers...
                         </div>
                     </div>
-                    <div class="form-row">
-                        <div class="form-group form-group-action">
-                            <button class="btn btn-secondary" @click="saveModelCatalog()">Save Model Catalog</button>
+                </div>
+
+                <div class="section-card form-panel">
+                    <h3 x-text="editingProviderId ? 'Cập nhật Provider' : 'Thêm Provider'"></h3>
+                    <form @submit.prevent="saveProvider()">
+                        <div class="form-row form-row-2">
+                            <div class="form-group">
+                                <label>Provider Type</label>
+                                <select x-model="providerForm.type" :disabled="editingProviderId !== ''">
+                                    <option value="builtin">Built-in</option>
+                                    <option value="openai_compatible">OpenAI-compatible</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Enabled</label>
+                                <select x-model="providerForm.enabled">
+                                    <option :value="true">Enabled</option>
+                                    <option :value="false">Disabled</option>
+                                </select>
+                            </div>
                         </div>
-                    </div>
+
+                        <div x-show="providerForm.type === 'builtin'">
+                            <div class="form-row form-row-2">
+                                <div class="form-group">
+                                    <label>Built-in Provider</label>
+                                    <select x-model="providerForm.builtinKey" :disabled="editingProviderId !== ''">
+                                        <option value="">-- Chọn built-in provider --</option>
+                                        <template x-for="item in builtinProviders" :key="item.provider_id">
+                                            <option :value="item.provider_id"
+                                                x-text="item.display_name + (item.runtime_supported ? '' : ' (coming soon)')">
+                                            </option>
+                                        </template>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>API Key</label>
+                                    <input type="password" x-model="providerForm.apiKey"
+                                        placeholder="Nhập API key (để trống nếu không đổi khi edit)">
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Display Name (optional)</label>
+                                    <input type="text" x-model="providerForm.displayName"
+                                        placeholder="Tên hiển thị trên dashboard">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div x-show="providerForm.type === 'openai_compatible'">
+                            <div class="form-row form-row-2">
+                                <div class="form-group">
+                                    <label>Provider ID</label>
+                                    <input type="text" x-model="providerForm.providerId"
+                                        :disabled="editingProviderId !== ''" placeholder="vd: my-openai-gateway">
+                                </div>
+                                <div class="form-group">
+                                    <label>Display Name</label>
+                                    <input type="text" x-model="providerForm.displayName" placeholder="Tên hiển thị">
+                                </div>
+                            </div>
+                            <div class="form-row form-row-2">
+                                <div class="form-group">
+                                    <label>Base URL</label>
+                                    <input type="url" x-model="providerForm.baseUrl"
+                                        placeholder="https://api.example.com/v1">
+                                </div>
+                                <div class="form-group">
+                                    <label>API Key</label>
+                                    <input type="password" x-model="providerForm.apiKey"
+                                        placeholder="Nhập API key (để trống nếu không đổi khi edit)">
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group form-group-action">
+                                    <button type="button" class="btn btn-secondary"
+                                        @click="fetchOpenAICompatibleModels()">Fetch Models từ /models</button>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Models (dấu phẩy hoặc xuống dòng)</label>
+                                    <textarea x-model="providerForm.modelsText" rows="4"
+                                        placeholder="gpt-4.1, gpt-4.1-mini"></textarea>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary"
+                                x-text="editingProviderId ? 'Update Provider' : 'Add Provider'"></button>
+                            <button type="button" class="btn btn-secondary" @click="resetProviderForm()">Reset</button>
+                            <button type="button" class="btn btn-secondary" x-show="editingProviderId"
+                                @click="cancelEditProvider()">Cancel Edit</button>
+                        </div>
+                    </form>
                 </div>
             </div>
 

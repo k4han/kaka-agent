@@ -40,6 +40,7 @@ function dashboard() {
             bots: 'Messenger Bots',
             schedules: 'Scheduled Tasks',
             config: 'Configuration',
+            providers: 'Providers',
             channels: 'Channels',
             logs: 'Logs',
         },
@@ -99,7 +100,20 @@ function dashboard() {
             telegramToken: '',
             discordToken: '',
             defaultModel: '',
-            modelCatalogText: '',
+        },
+        providers: [],
+        builtinProviders: [],
+        editingProviderId: '',
+        providersLoading: false,
+        providerForm: {
+            type: 'builtin',
+            builtinKey: '',
+            providerId: '',
+            displayName: '',
+            baseUrl: '',
+            apiKey: '',
+            modelsText: '',
+            enabled: true,
         },
         modelOptions: [],
         chatMessages: [],
@@ -140,6 +154,7 @@ function dashboard() {
                     this.loadSchedules(),
                     this.loadConfig(),
                     this.loadModelOptions(),
+                    this.loadProviders(),
                     this.ensureChatSession(),
                 ]);
                 this.connectSSE();
@@ -511,10 +526,7 @@ function dashboard() {
 
         async loadModelOptions() {
             try {
-                const [optionsRes, modelsRes] = await Promise.all([
-                    api('/api/config/models/options'),
-                    api('/api/config/models'),
-                ]);
+                const optionsRes = await api('/api/config/models/options');
 
                 const options = optionsRes?.options || [];
                 this.modelOptions = options
@@ -527,45 +539,8 @@ function dashboard() {
                 if (!this.configForm.defaultModel && this.modelOptions.length > 0) {
                     this.configForm.defaultModel = this.modelOptions[0].value;
                 }
-
-                const models = modelsRes?.models || [];
-                const values = models
-                    .map(item => {
-                        if (typeof item === 'string') return item;
-                        if (item && typeof item === 'object') {
-                            if (item.value) return item.value;
-                            if (item.provider && item.model) return `${item.provider}/${item.model}`;
-                        }
-                        return '';
-                    })
-                    .filter(Boolean);
-                this.configForm.modelCatalogText = values.join('\n');
             } catch {
                 this.modelOptions = [];
-            }
-        },
-
-        async saveModelCatalog() {
-            const raw = this.configForm.modelCatalogText || '';
-            const lines = raw
-                .split('\n')
-                .map(line => line.trim())
-                .filter(Boolean);
-
-            if (lines.length === 0) {
-                this.toast('Danh sách model đang trống', 'error');
-                return;
-            }
-
-            const models = lines.map(value => ({ value, enabled: true }));
-
-            try {
-                const result = await api('/api/config/models', 'POST', { models });
-                this.toast(`Đã lưu ${result.count || models.length} model`, 'success');
-                this.addLog('Model catalog updated', 'success');
-                await this.loadModelOptions();
-            } catch (e) {
-                this.toast(`Không lưu được model catalog: ${e.message}`, 'error');
             }
         },
 
@@ -580,6 +555,233 @@ function dashboard() {
                 this.addLog(`Config saved: ${key}`, 'success');
             } catch (e) {
                 this.toast(`Failed to save: ${e.message}`, 'error');
+            }
+        },
+
+        // ── Providers ──
+        normalizeProviderModels(provider) {
+            const models = Array.isArray(provider?.models) ? provider.models : [];
+            return models
+                .map(item => String(item || '').trim())
+                .filter(Boolean);
+        },
+
+        providerModelsPreview(provider) {
+            return this.normalizeProviderModels(provider).join(', ');
+        },
+
+        parseProviderModels(text) {
+            const parts = String(text || '')
+                .split(/[\n,]/g)
+                .map(item => item.trim())
+                .filter(Boolean);
+
+            const unique = [];
+            const seen = new Set();
+            for (const model of parts) {
+                if (seen.has(model)) continue;
+                seen.add(model);
+                unique.push(model);
+            }
+            return unique;
+        },
+
+        resetProviderForm() {
+            this.editingProviderId = '';
+            this.providerForm = {
+                type: 'builtin',
+                builtinKey: '',
+                providerId: '',
+                displayName: '',
+                baseUrl: '',
+                apiKey: '',
+                modelsText: '',
+                enabled: true,
+            };
+        },
+
+        async loadProviders() {
+            this.providersLoading = true;
+            try {
+                const [providersRes, builtinRes] = await Promise.all([
+                    api('/api/providers'),
+                    api('/api/providers/builtin'),
+                ]);
+
+                this.providers = Array.isArray(providersRes?.providers)
+                    ? providersRes.providers
+                    : [];
+                this.builtinProviders = Array.isArray(builtinRes?.providers)
+                    ? builtinRes.providers
+                    : [];
+            } catch (e) {
+                this.providers = [];
+                this.builtinProviders = [];
+                this.toast(`Không tải được providers: ${e.message}`, 'error');
+            } finally {
+                this.providersLoading = false;
+            }
+        },
+
+        startEditProvider(provider) {
+            this.editingProviderId = provider.provider_id || '';
+            this.providerForm = {
+                type: provider.type || 'builtin',
+                builtinKey: provider.builtin_key || provider.provider_id || '',
+                providerId: provider.provider_id || '',
+                displayName: provider.display_name || provider.provider_id || '',
+                baseUrl: provider.base_url || '',
+                apiKey: '',
+                modelsText: this.normalizeProviderModels(provider).join(', '),
+                enabled: provider.enabled !== false,
+            };
+            this.page = 'providers';
+        },
+
+        cancelEditProvider() {
+            this.resetProviderForm();
+        },
+
+        async deleteProvider(providerId) {
+            if (!providerId) return;
+            if (!confirm(`Xóa provider ${providerId}?`)) return;
+
+            try {
+                await api(`/api/providers/${encodeURIComponent(providerId)}`, 'DELETE');
+                this.toast(`Đã xóa provider: ${providerId}`, 'success');
+                await this.loadProviders();
+                await this.loadModelOptions();
+            } catch (e) {
+                this.toast(`Không xóa được provider: ${e.message}`, 'error');
+            }
+        },
+
+        async fetchOpenAICompatibleModels() {
+            const baseUrl = String(this.providerForm.baseUrl || '').trim();
+            const apiKey = String(this.providerForm.apiKey || '').trim();
+
+            if (!baseUrl) {
+                this.toast('Bạn cần nhập base URL trước', 'error');
+                return;
+            }
+
+            try {
+                const res = await api('/api/providers/openai-compatible/models', 'POST', {
+                    base_url: baseUrl,
+                    api_key: apiKey || null,
+                });
+                const models = Array.isArray(res?.models) ? res.models : [];
+                if (models.length === 0) {
+                    this.toast('Không lấy được model nào, hãy nhập tay', 'info');
+                    return;
+                }
+                this.providerForm.modelsText = models.join(', ');
+                this.toast(`Đã lấy ${models.length} models`, 'success');
+            } catch (e) {
+                this.toast(`Không lấy được models tự động: ${e.message}`, 'error');
+            }
+        },
+
+        async saveProvider() {
+            const type = String(this.providerForm.type || '').trim();
+            const isEditing = Boolean(this.editingProviderId);
+            const models = this.parseProviderModels(this.providerForm.modelsText);
+            const enabledValue = this.providerForm.enabled === true || this.providerForm.enabled === 'true';
+
+            if (type === 'builtin') {
+                if (!this.providerForm.builtinKey) {
+                    this.toast('Chọn built-in provider trước khi lưu', 'error');
+                    return;
+                }
+
+                if (!isEditing && !String(this.providerForm.apiKey || '').trim()) {
+                    this.toast('Built-in provider cần API key khi tạo mới', 'error');
+                    return;
+                }
+
+                const payload = {
+                    type: 'builtin',
+                    builtin_key: this.providerForm.builtinKey,
+                    display_name: this.providerForm.displayName || null,
+                    api_key: this.providerForm.apiKey || null,
+                    models,
+                    enabled: enabledValue,
+                };
+
+                try {
+                    if (isEditing) {
+                        await api(`/api/providers/${encodeURIComponent(this.editingProviderId)}`, 'PUT', {
+                            display_name: payload.display_name,
+                            api_key: payload.api_key,
+                            enabled: payload.enabled,
+                        });
+                        this.toast(`Đã cập nhật provider ${this.editingProviderId}`, 'success');
+                    } else {
+                        await api('/api/providers', 'POST', payload);
+                        this.toast(`Đã thêm provider ${this.providerForm.builtinKey}`, 'success');
+                    }
+
+                    await this.loadProviders();
+                    await this.loadModelOptions();
+                    this.resetProviderForm();
+                } catch (e) {
+                    this.toast(`Không lưu được provider: ${e.message}`, 'error');
+                }
+                return;
+            }
+
+            if (type !== 'openai_compatible') {
+                this.toast('Loại provider không hợp lệ', 'error');
+                return;
+            }
+
+            if (!isEditing && !String(this.providerForm.providerId || '').trim()) {
+                this.toast('Bạn cần nhập provider ID', 'error');
+                return;
+            }
+            if (!String(this.providerForm.baseUrl || '').trim()) {
+                this.toast('Bạn cần nhập base URL', 'error');
+                return;
+            }
+            if (models.length === 0) {
+                this.toast('Bạn cần ít nhất 1 model', 'error');
+                return;
+            }
+            if (!isEditing && !String(this.providerForm.apiKey || '').trim()) {
+                this.toast('OpenAI-compatible provider cần API key khi tạo mới', 'error');
+                return;
+            }
+
+            const payload = {
+                type: 'openai_compatible',
+                provider_id: this.providerForm.providerId,
+                display_name: this.providerForm.displayName || null,
+                base_url: this.providerForm.baseUrl,
+                api_key: this.providerForm.apiKey || null,
+                models,
+                enabled: enabledValue,
+            };
+
+            try {
+                if (isEditing) {
+                    await api(`/api/providers/${encodeURIComponent(this.editingProviderId)}`, 'PUT', {
+                        display_name: payload.display_name,
+                        base_url: payload.base_url,
+                        api_key: payload.api_key,
+                        models: payload.models,
+                        enabled: payload.enabled,
+                    });
+                    this.toast(`Đã cập nhật provider ${this.editingProviderId}`, 'success');
+                } else {
+                    await api('/api/providers', 'POST', payload);
+                    this.toast(`Đã thêm provider ${payload.provider_id}`, 'success');
+                }
+
+                await this.loadProviders();
+                await this.loadModelOptions();
+                this.resetProviderForm();
+            } catch (e) {
+                this.toast(`Không lưu được provider: ${e.message}`, 'error');
             }
         },
 

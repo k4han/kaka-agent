@@ -19,7 +19,7 @@ from agent.dashboard.interface import DashboardInterface
 # Import interfaces
 from agent.interfaces.acp.interface import ACPInterface
 from agent.interfaces.api.interface import ApiInterface
-from agent.providers.factory import get_default_model_options
+from agent.providers.factory import get_dashboard_configured_model_options
 from agent.runtime.interface_registry import InterfaceRegistry
 from agent.services.agent_runtime import AgentRuntimeProvider
 from agent.services.bot_manager import BotManager
@@ -115,7 +115,7 @@ async def run_agent():
     else:
         # Fallback to default
         working_dir = Path.home() / "kaka-agent"
-    
+
     if working_dir.is_dir():
         os.chdir(working_dir)
         logger.info(f"📂 Working directory: {working_dir}")
@@ -149,25 +149,10 @@ async def run_agent():
     if not default_provider and isinstance(default_model, str) and "/" in default_model:
         default_provider = default_model.split("/", 1)[0]
 
-    raw_acp_model_options = (
-        config_store.get("acp.model_options")
-        or config_store.get("agent.model_options")
-        or []
-    )
-    configured_models = config_store.get("agent.models") or []
-    if isinstance(raw_acp_model_options, str):
-        acp_model_options = [
-            value.strip() for value in raw_acp_model_options.split(",") if value.strip()
-        ]
-    elif isinstance(raw_acp_model_options, list):
-        acp_model_options = raw_acp_model_options
-    else:
-        acp_model_options = []
-
-    if not acp_model_options:
-        acp_model_options = get_default_model_options(
-            configured_models=configured_models,
-        )
+    # ACP model selector now uses a single source of truth: providers configured via dashboard.
+    acp_model_options = get_dashboard_configured_model_options()
+    if not acp_model_options and isinstance(default_model, str) and default_model.strip():
+        acp_model_options = [default_model.strip()]
 
     if dashboard_enabled or acp_enabled:
         # 2.1 Start Shared API Server

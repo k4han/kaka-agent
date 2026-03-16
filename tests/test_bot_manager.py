@@ -98,3 +98,63 @@ async def test_no_double_stop(bot_manager):
 
     # Cleanup
     await manager.stop_all()
+
+
+def test_bot_manager_injects_pairing_service_when_factory_accepts_it():
+    from unittest.mock import MagicMock
+
+    received = {"pairing_service": None}
+    pairing_service = object()
+
+    def factory_with_pairing(token="test", pairing_service=None, **kwargs):
+        received["pairing_service"] = pairing_service
+        return MockBot(token=token)
+
+    ir = MagicMock()
+
+    manager = BotManager(
+        config_store=MagicMock(),
+        event_bus=None,
+        interface_registry=ir,
+        pairing_service=pairing_service,
+    )
+    manager._register_raw("telegram", factory_with_pairing, token="abc")
+
+    manager._instantiate_bot("telegram")
+
+    assert received["pairing_service"] is pairing_service
+
+
+@pytest.mark.asyncio
+async def test_bot_start_reports_error_on_immediate_interface_failure():
+    from unittest.mock import MagicMock
+
+    class FailFastBot:
+        def __init__(self):
+            self._running = False
+
+        @property
+        def is_running(self):
+            return self._running
+
+        async def start(self):
+            raise RuntimeError("startup failed")
+
+        async def stop(self):
+            self._running = False
+
+    def fail_fast_factory(**kwargs):
+        return FailFastBot()
+
+    registry = InterfaceRegistry()
+    manager = BotManager(
+        config_store=MagicMock(),
+        event_bus=None,
+        interface_registry=registry,
+    )
+    manager._register_raw("failfast", fail_fast_factory, token="abc")
+
+    info = await manager.start("failfast")
+
+    assert info.status == BotStatus.ERROR
+    assert "startup failed" in (info.error or "")

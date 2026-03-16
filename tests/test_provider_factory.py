@@ -1,7 +1,26 @@
 from agent.providers.factory import (
+    create_llm,
     get_default_model_catalog,
     get_default_model_options,
 )
+import pytest
+
+
+def test_create_llm_infers_provider_from_legacy_model_hint(monkeypatch):
+    created = {}
+
+    class _DummyLLM:
+        def __init__(self, model=None, api_key=None, base_url=None, **kwargs):
+            created["model"] = model
+            created["api_key"] = api_key
+            created["base_url"] = base_url
+
+    monkeypatch.setattr("agent.providers.factory.ChatOpenAI", _DummyLLM)
+
+    # Legacy hint where provider part is actually model vendor prefix.
+    _ = create_llm(model="minimaxai/minimax-m2.5")
+
+    assert created["model"] == "minimaxai/minimax-m2.5"
 
 
 def test_default_model_options_prefix_provider_even_with_nested_model_ids():
@@ -37,3 +56,18 @@ def test_catalog_normalizes_configured_models_and_filters_disabled():
     assert "zai/glm-4.5-flash" in values
     assert "openrouter/x-ai/grok-4.1-fast" in values
     assert "openrouter/openai/gpt-5-mini" not in values
+
+
+def test_create_llm_rejects_provider_with_empty_model_config(monkeypatch):
+    monkeypatch.setattr(
+        "agent.providers.factory.get_providers_config",
+        lambda: {
+            "empty": {
+                "default_model": "",
+                "models": [],
+            }
+        },
+    )
+
+    with pytest.raises(ValueError, match="no model configured"):
+        create_llm(provider="empty", model="   ")

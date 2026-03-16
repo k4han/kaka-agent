@@ -20,12 +20,11 @@ import logging
 import uuid
 from collections.abc import Sequence
 from copy import deepcopy
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
-from langchain_core.messages import AIMessageChunk
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 from pydantic import BaseModel
 
 from agent.interfaces.base import BaseInterface
@@ -206,7 +205,7 @@ class PromptRequest(BaseModel):
 
 class SetConfigOptionRequest(BaseModel):
     config_id: str
-    value: str
+    value: Any
 
 
 # ── Interface ─────────────────────────────────────────────────────────────────
@@ -323,12 +322,139 @@ class ACPInterface(BaseInterface):
         }
 
     @staticmethod
+    def _resolve_model_option_value(
+        requested_value: str,
+        model_option: dict[str, Any],
+    ) -> tuple[Optional[str], Optional[str]]:
+        """Resolve submitted model value and return (resolved_value, error_reason)."""
+        raw = str(requested_value or "").strip()
+        if not raw:
+            return None, "empty"
+
+        options = [item for item in (model_option.get("options") or []) if isinstance(item, dict)]
+        allowed_values = {
+            str(item.get("value") or "").strip()
+            for item in options
+            if str(item.get("value") or "").strip()
+        }
+        if raw in allowed_values:
+            return raw, None
+
+        # Some ACP clients may send display name only (eg. "gpt-4.1").
+        name_matches = [
+            str(item.get("value") or "").strip()
+            for item in options
+            if str(item.get("name") or "").strip() == raw
+            and str(item.get("value") or "").strip()
+        ]
+        if len(name_matches) == 1:
+            return name_matches[0], None
+        if len(name_matches) > 1:
+            return None, "ambiguous"
+
+        # Fallback: unique suffix match on provider/model value.
+        suffix_matches = [value for value in allowed_values if value.endswith(f"/{raw}")]
+        if len(suffix_matches) == 1:
+            return suffix_matches[0], None
+        if len(suffix_matches) > 1:
+            return None, "ambiguous"
+
+        return None, "unknown"
+
+    def _refresh_model_options(self) -> None:
+        """Refresh selector options from dashboard provider source when available."""
+        try:
+            from agent.providers.factory import get_dashboard_configured_model_catalog
+
+            dynamic_options = get_dashboard_configured_model_catalog()
+            if dynamic_options:
+                self._model_options = self._normalize_model_options(dynamic_options)
+                return
+        except Exception:
+            pass
+
+        # Keep existing options if dynamic source is unavailable/empty.
+        self._model_options = self._normalize_model_options(self._model_options)
+
+    def _get_runtime_model_values(self) -> tuple[set[str], bool]:
+        """Return (allowed model values, authoritative_source_available)."""
+        try:
+            from agent.providers.factory import (
+                _get_config_store,
+                get_dashboard_configured_model_catalog,
+            )
+
+            config_store = _get_config_store()
+            providers_raw = config_store.get("agent.providers") if config_store else None
+            if not isinstance(providers_raw, dict):
+                raise RuntimeError("dashboard provider source unavailable")
+
+            dynamic_options = get_dashboard_configured_model_catalog()
+            allowed_values: set[str] = set()
+            for item in dynamic_options:
+                if not isinstance(item, dict):
+                    continue
+                value = str(item.get("value") or "").strip()
+                if value:
+                    allowed_values.add(value)
+            return allowed_values, True
+        except Exception:
+            pass
+
+        fallback_values = {
+            str(item.get("value") or "").strip()
+            for item in self._model_options
+            if isinstance(item, dict) and str(item.get("value") or "").strip()
+        }
+        return fallback_values, False
+
+    def _ensure_session_model_is_current(self, session_id: str) -> None:
+        """Validate that selected session model still exists in runtime source."""
+        session = self._sessions[session_id]
+        current_model = str(session.get("model") or "").strip()
+        if not current_model:
+            raise HTTPException(
+                status_code=409,
+                detail="Session model is missing. Please re-select model from config options.",
+            )
+
+        allowed_values, authoritative = self._get_runtime_model_values()
+        if authoritative and current_model not in allowed_values:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Session model is no longer available in current provider configuration. "
+                    "Please re-select model from config options."
+                ),
+            )
+
+        derived_provider = self._derive_provider_from_model(current_model)
+        if derived_provider:
+            session["provider"] = derived_provider
+
+    @staticmethod
     def _derive_provider_from_model(model: str) -> Optional[str]:
         if not model:
             return None
         if "/" in model:
             return model.split("/", 1)[0]
         return None
+
+    @staticmethod
+    def _normalize_config_value(value: Any) -> str:
+        """Normalize config option value from ACP clients to plain string."""
+        if isinstance(value, str):
+            return value.strip()
+
+        if isinstance(value, dict):
+            candidate = value.get("value")
+            if candidate is None:
+                candidate = value.get("currentValue")
+            if candidate is None:
+                candidate = value.get("id")
+            return str(candidate or "").strip()
+
+        return str(value or "").strip()
 
     def _update_session_model(self, session_id: str, value: str) -> dict:
         session = self._sessions[session_id]
@@ -378,6 +504,7 @@ class ACPInterface(BaseInterface):
 
         @self._app.post("/acp/sessions")
         async def create_session(req: NewSessionRequest):
+            self._refresh_model_options()
             session_id = req.proxy_session_id or f"acp_{uuid.uuid4().hex[:10]}"
             default_option = self._model_options[0]
             current_model = self._default_model or default_option["value"]
@@ -398,17 +525,29 @@ class ACPInterface(BaseInterface):
             if session_id not in self._sessions:
                 raise HTTPException(status_code=404, detail="Session not found")
 
+            self._refresh_model_options()
+            normalized_value = self._normalize_config_value(req.value)
+
             config_options = [self._build_model_config_option(self._sessions[session_id].get("model") or self._default_model or "default")]
 
             if req.config_id == "model":
                 model_option = config_options[0]
-                allowed_values = {
-                    str(item.get("value"))
-                    for item in model_option.get("options") or []
-                    if isinstance(item, dict) and "value" in item
-                }
-                if req.value in allowed_values:
-                    config_options = [self._update_session_model(session_id, req.value)]
+                resolved_value, error_reason = self._resolve_model_option_value(normalized_value, model_option)
+                if resolved_value:
+                    config_options = [self._update_session_model(session_id, resolved_value)]
+                else:
+                    if error_reason == "ambiguous":
+                        raise HTTPException(
+                            status_code=400,
+                            detail=(
+                                "Model value is ambiguous. "
+                                "Please choose a full provider/model option value."
+                            ),
+                        )
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Model value is not valid for this session.",
+                    )
 
             return {"config_options": config_options}
 
@@ -416,6 +555,8 @@ class ACPInterface(BaseInterface):
         async def prompt(session_id: str, req: PromptRequest):
             if session_id not in self._sessions:
                 raise HTTPException(status_code=404, detail="Session not found")
+
+            self._ensure_session_model_is_current(session_id)
 
             cwd = self._sessions[session_id]["cwd"]
             session = self._sessions[session_id]
@@ -561,7 +702,15 @@ class ACPInterface(BaseInterface):
                         yield f"data: {chunk_data}\n\n"
                 except Exception as e:
                     logger.error("ACP prompt error [%s]: %s", session_id, e)
-                    error_json = json.dumps({"text": f"Error: {e}"})
+                    error_json = json.dumps(
+                        {
+                            "text": f"Error: {e}",
+                            "event_type": "error",
+                            "tools": [],
+                            "tool_calls": [],
+                            "tool_result": None,
+                        }
+                    )
                     yield f"data: {error_json}\n\n"
                 finally:
                     yield "data: [DONE]\n\n"

@@ -28,6 +28,37 @@ class ModelCatalogUpdateRequest(BaseModel):
     models: list[Any]
 
 
+class ProviderCreateRequest(BaseModel):
+    """Request model for creating a provider entry from dashboard."""
+
+    type: str
+    provider_id: Optional[str] = None
+    builtin_key: Optional[str] = None
+    display_name: Optional[str] = None
+    base_url: Optional[str] = None
+    api_key: Optional[str] = None
+    models: list[str] = []
+    enabled: bool = True
+
+
+class ProviderUpdateRequest(BaseModel):
+    """Request model for updating an existing provider entry."""
+
+    type: Optional[str] = None
+    display_name: Optional[str] = None
+    base_url: Optional[str] = None
+    api_key: Optional[str] = None
+    models: Optional[list[str]] = None
+    enabled: Optional[bool] = None
+
+
+class OpenAICompatibleModelFetchRequest(BaseModel):
+    """Request model for fetching model ids from OpenAI-compatible endpoint."""
+
+    base_url: str
+    api_key: Optional[str] = None
+
+
 class BotActionResponse(BaseModel):
     """Response model for bot actions."""
     name: str

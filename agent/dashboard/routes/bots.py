@@ -10,16 +10,12 @@ from ..schemas import BotActionResponse
 router = APIRouter(tags=["bots"])
 
 # Context values set by create_dashboard_app() when including router
-_provider = None
-_model = None
 _working_dir = None
 
 
 def configure(provider=None, model=None, working_dir=None):
     """Configure bot route context (called from app factory)."""
-    global _provider, _model, _working_dir
-    _provider = provider
-    _model = model
+    global _working_dir
     _working_dir = working_dir
 
 
@@ -52,8 +48,6 @@ async def start_bot(name: str):
         # Ensure bot is registered (BotManager handles factory selection + token lookup)
         bot_manager.register(
             name,
-            provider=_provider,
-            model=_model,
             working_dir=_working_dir,
         )
 

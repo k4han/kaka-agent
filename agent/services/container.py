@@ -57,8 +57,13 @@ def init_services(db_path: Optional[str] = None, agent_factory: Optional[Callabl
     interface_registry = InterfaceRegistry()
     runtime_provider = AgentRuntimeProvider(config_store=config_store)
 
-    # BotManager gets InterfaceRegistry for unified lifecycle management
-    bot_manager = BotManager(config_store=config_store, event_bus=event_bus, interface_registry=interface_registry)
+    # BotManager gets InterfaceRegistry + PairingService for unified lifecycle management.
+    bot_manager = BotManager(
+        config_store=config_store,
+        event_bus=event_bus,
+        interface_registry=interface_registry,
+        pairing_service=pairing_service,
+    )
 
     # Scheduler lazily creates its storage based on settings
     resolved_agent_factory = agent_factory or runtime_provider.get_default_facade

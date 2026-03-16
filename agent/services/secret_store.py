@@ -187,7 +187,7 @@ class SecretStore:
             return True
 
         # Partial matches on last segment
-        _SENSITIVE_TERMS = {"token", "password", "secret", "credentials"}
+        _SENSITIVE_TERMS = {"token", "password", "secret", "credentials", "api_key", "apikey"}
         last_part = key.lower().rsplit(".", 1)[-1]
         for term in _SENSITIVE_TERMS:
             if term in last_part:

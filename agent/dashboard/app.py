@@ -74,7 +74,7 @@ def setup_dashboard_routes(
 
     # ===================== Include Routers =====================
 
-    from .routes import auth, bots, chat, config, events, pairing, schedules
+    from .routes import auth, bots, chat, config, events, pairing, providers, schedules
 
     # Configure bot routes with app context
     bots.configure(provider=provider, model=model, working_dir=working_dir)
@@ -82,6 +82,7 @@ def setup_dashboard_routes(
 
     app.include_router(auth.router, prefix="/api/auth")
     app.include_router(config.router, prefix="/api/config", dependencies=[Depends(require_auth)])
+    app.include_router(providers.router, prefix="/api/providers", dependencies=[Depends(require_auth)])
     app.include_router(bots.router, prefix="/api/bots", dependencies=[Depends(require_auth)])
     app.include_router(chat.router, prefix="/api/chat", dependencies=[Depends(require_auth)])
     app.include_router(schedules.router, prefix="/api/schedules", dependencies=[Depends(require_auth)])
