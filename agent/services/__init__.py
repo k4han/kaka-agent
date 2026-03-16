@@ -2,6 +2,7 @@
 
 from agent.services.auth import AuthService
 from agent.services.bot_manager import BotInfo, BotManager, BotStatus
+from agent.services.bot_registry import BotRegistry
 from agent.services.config_store import ConfigStore
 from agent.services.event_bus import Event, EventBus
 from agent.services.pairing import PairingService
@@ -17,6 +18,7 @@ __all__ = [
     "ConfigStore",
     "SecretStore",
     "BotManager",
+    "BotRegistry",
     "BotStatus",
     "BotInfo",
     "Event",

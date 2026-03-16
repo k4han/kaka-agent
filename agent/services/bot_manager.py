@@ -4,43 +4,17 @@ import asyncio
 import inspect
 import logging
 from contextlib import suppress
-from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
 from typing import Any, Callable, Dict, List, Optional
 
+from agent.services.bot_registry import KNOWN_FACTORIES, BotRegistry
+from agent.services.bot_types import BotInfo, BotStatus
 from agent.services.event_bus import Event
 
+# Re-export for backward compatibility
+__all__ = ["BotManager", "BotInfo", "BotStatus"]
+
 logger = logging.getLogger(__name__)
-
-
-class BotStatus(str, Enum):
-    """Bot status enumeration."""
-    STOPPED = "stopped"
-    STARTING = "starting"
-    RUNNING = "running"
-    STOPPING = "stopping"
-    ERROR = "error"
-
-
-@dataclass
-class BotInfo:
-    """Information about a bot instance."""
-    name: str
-    status: BotStatus = BotStatus.STOPPED
-    error: Optional[str] = None
-    started_at: Optional[datetime] = None
-    message_count: int = 0
-
-    def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary for API responses."""
-        return {
-            "name": self.name,
-            "status": self.status.value,
-            "error": self.error,
-            "started_at": self.started_at.isoformat() if self.started_at else None,
-            "message_count": self.message_count,
-        }
 
 
 class BotManager:
@@ -53,12 +27,15 @@ class BotManager:
         await manager.stop("telegram")
     """
 
+    # Class attribute pointing to the module-level KNOWN_FACTORIES dict for backward compat.
+    # Mutations to this dict (e.g. manager._KNOWN_FACTORIES["x"] = "...") are reflected
+    # in BotRegistry.resolve_factory() since they share the same dict object.
+    _KNOWN_FACTORIES = KNOWN_FACTORIES
+
     def __init__(self, config_store: Any, event_bus: Any, interface_registry: Any, pairing_service: Any = None):
         """Initialize BotManager."""
         self._bots: Dict[str, BotInfo] = {}
-        self._bot_instances: Dict[str, Any] = {}
-        self._bot_factories: Dict[str, Callable] = {}
-        self._bot_configs: Dict[str, Dict] = {}
+        self._registry = BotRegistry()
         self._config_store = config_store
         self._event_bus = event_bus
         self._interface_registry = interface_registry
@@ -92,7 +69,7 @@ class BotManager:
                         chat_id = data.get("chat_id")
                         message = data.get("message")
                         if bot_name and chat_id and message:
-                            bot = self._bot_instances.get(bot_name)
+                            bot = self._registry.instances.get(bot_name)
                             if bot and bot.is_running:
                                 try:
                                     # Create a task to avoid blocking the event loop
@@ -136,12 +113,6 @@ class BotManager:
                 await asyncio.wait_for(asyncio.shield(task), timeout=2.0)
         self._listener_task = None
 
-    # Known bot factories mapping
-    _KNOWN_FACTORIES = {
-        "telegram": "agent.interfaces.messenger.telegram",
-        "discord": "agent.interfaces.messenger.discord",
-    }
-
     def register(self, name: str, factory: Optional[Callable] = None, **extra_config) -> None:
         """Register a bot by name. Auto-resolves token and factory.
 
@@ -157,7 +128,7 @@ class BotManager:
         Raises:
             ValueError: If bot type is unknown or token is missing
         """
-        if name in self._bot_factories:
+        if self._registry.is_registered(name):
             return  # Already registered
 
         # Resolve token: secret_store (SQL) → config_store (YAML)
@@ -176,15 +147,7 @@ class BotManager:
         if not token:
             raise ValueError(f"No token configured for bot '{name}'")
 
-        bot_factory = factory
-        if bot_factory is None:
-            if name not in self._KNOWN_FACTORIES:
-                raise ValueError(f"Unknown bot type: {name}")
-            # Import factory dynamically
-            import importlib
-            module = importlib.import_module(self._KNOWN_FACTORIES[name])
-            factory_name = f"create_{name}_bot"
-            bot_factory = getattr(module, factory_name)
+        bot_factory = BotRegistry.resolve_factory(name, factory)
 
         self._register_raw(
             name, bot_factory,
@@ -208,10 +171,8 @@ class BotManager:
             bot_factory: Callable that creates bot instance
             **config: Configuration for the bot
         """
-        self._bot_factories[name] = bot_factory
-        self._bot_configs[name] = config
+        self._registry.register(name, bot_factory, **config)
         self._bots[name] = BotInfo(name=name)
-        logger.info("Registered bot: %s", name)
 
     def register_factory_path(self, name: str, module_path: str) -> None:
         """Register a new factory module path dynamically (e.g. for plugins).
@@ -220,8 +181,7 @@ class BotManager:
             name: Bot name
             module_path: Python module path (e.g. 'plugins.slack_bot')
         """
-        self._KNOWN_FACTORIES[name] = module_path
-        logger.info(f"Dynamically registered module path for {name}: {module_path}")
+        BotRegistry.register_factory_path(name, module_path)
 
     async def _publish_bot_event(self, name: str, action: str) -> None:
         """Publish bot status event to EventBus."""
@@ -254,23 +214,11 @@ class BotManager:
 
     def _instantiate_bot(self, name: str) -> Any:
         """Helper to instantiate the bot if not already created."""
-        if name not in self._bot_instances:
-            factory = self._bot_factories[name]
-            config = self._bot_configs[name]
-
-            # Inject pairing_service & event_bus if the factory supports it
-            sig = inspect.signature(factory)
-            kwargs = dict(config)
-
-            if "pairing_service" in sig.parameters and self._pairing_service:
-                kwargs["pairing_service"] = self._pairing_service
-            if "event_bus" in sig.parameters and self._event_bus:
-                kwargs["event_bus"] = self._event_bus
-
-            bot = factory(**kwargs)
-            self._bot_instances[name] = bot
-            logger.info(f"Bot '{name}' instantiated, ready for task delegation")
-        return self._bot_instances.get(name)
+        return self._registry.get_instance(
+            name,
+            pairing_service=self._pairing_service,
+            event_bus=self._event_bus,
+        )
 
     async def start(self, name: str) -> BotInfo:
         """Start a registered bot.
@@ -284,7 +232,7 @@ class BotManager:
         Raises:
             ValueError: If bot not registered
         """
-        if name not in self._bot_factories:
+        if not self._registry.is_registered(name):
             raise ValueError(f"Bot '{name}' is not registered")
 
         info = self._bots[name]
@@ -378,9 +326,9 @@ class BotManager:
 
     def get_bot(self, name: str) -> Optional[Any]:
         """Get bot instance. If registered but not instantiated, create it."""
-        if name in self._bot_instances:
-            return self._bot_instances[name]
-        if name in self._bot_factories:
+        if name in self._registry.instances:
+            return self._registry.instances[name]
+        if self._registry.is_registered(name):
             return self._instantiate_bot(name)
         return None
 
@@ -418,7 +366,7 @@ class BotManager:
         except asyncio.TimeoutError:
             logger.warning("Timeout stopping bots, force cancelling local tasks...")
             # Fallback local tasks removed
-            self._bot_instances.clear()
+            self._registry.instances.clear()
 
     async def _stop_all_inner(self) -> None:
         """Inner method — stop each bot."""
@@ -442,7 +390,7 @@ class BotManager:
             List of checkpointer objects that have aclose method
         """
         checkpointers = []
-        for bot in self._bot_instances.values():
+        for bot in self._registry.instances.values():
             # Support both bot.facade.agent and bot._agent
             agent = getattr(bot, "facade", bot)
             agent = getattr(agent, "agent", getattr(bot, "_agent", None))
@@ -450,5 +398,3 @@ class BotManager:
             if cp and hasattr(cp, "aclose"):
                 checkpointers.append(cp)
         return checkpointers
-
-
