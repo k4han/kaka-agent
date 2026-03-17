@@ -3,7 +3,7 @@
 import logging
 from typing import Any, Callable, Optional
 
-from agent.runtime.interface_registry import InterfaceRegistry
+from agent.interfaces.registry import InterfaceRegistry
 from agent.services.agent_runtime import AgentRuntimeProvider
 from agent.services.auth import AuthService
 from agent.services.bot_manager import BotManager

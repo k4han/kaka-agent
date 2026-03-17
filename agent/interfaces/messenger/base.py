@@ -67,9 +67,8 @@ class BaseMessengerBot(BaseInterface):
 
         if not model:
             if config_store:
-                model = config_store.get("agent.default_model", settings.default_model)
-            else:
-                model = settings.default_model
+                model = config_store.get("agent.default_model") or None
+            # model stays None if not configured — create_llm will raise a clear error
 
         # Provider can be None here, create_llm will extract from model
         resolved_provider = provider

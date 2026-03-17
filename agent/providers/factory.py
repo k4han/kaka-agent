@@ -126,6 +126,12 @@ def _infer_provider_from_model_hint(
     return None, None
 
 
+_SETUP_HINT = (
+    "Run 'agent config' to configure a provider, "
+    "or visit the dashboard at http://localhost:8000."
+)
+
+
 def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
     """Factory to create LLM instance.
 
@@ -135,11 +141,12 @@ def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
 
     Returns:
         LLM instance
+
+    Raises:
+        ValueError: If no provider/model is configured or the provider is unsupported.
     """
     providers_config = get_providers_config()
-    raw_model_input = str(model or settings.default_model or "").strip()
-
-    model = model or settings.default_model
+    raw_model_input = str(model or "").strip()
 
     if model and "/" in model:
         extracted_provider, extracted_model = model.split("/", 1)
@@ -149,16 +156,13 @@ def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
         else:
             model = extracted_model
 
-    if not provider:
-        default_parts = settings.default_model.split("/", 1)
-        if len(default_parts) == 2:
-            provider = default_parts[0]
-
     provider = str(provider or "").strip() or None
     model = str(model or "").strip() or None
 
     if not provider:
-        raise ValueError("Cannot determine provider. Please configure 'provider/model' or pass provider parameter.")
+        raise ValueError(
+            f"No LLM provider configured. {_SETUP_HINT}"
+        )
 
     if provider not in providers_config:
         inferred_provider, inferred_model = _infer_provider_from_model_hint(
@@ -172,16 +176,17 @@ def create_llm(provider: Optional[str] = None, model: Optional[str] = None):
 
     if provider not in providers_config:
         raise ValueError(
-            f"Provider '{provider}' is not supported. "
-            f"Valid providers: {list(providers_config.keys())}"
+            f"Provider '{provider}' is not configured. "
+            f"Configured providers: {list(providers_config.keys()) or ['none']}. "
+            f"{_SETUP_HINT}"
         )
 
     config = providers_config[provider]
-    model_name = str(model or config["default_model"] or "").strip()
+    model_name = str(model or config.get("default_model") or "").strip()
     if not model_name:
         raise ValueError(
             f"Provider '{provider}' has no model configured. "
-            "Please set a non-empty default_model or pass model explicitly."
+            f"{_SETUP_HINT}"
         )
 
     factory_fn = config.get("factory", _openai_factory)

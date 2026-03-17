@@ -1,9 +1,44 @@
 import logging
 from typing import Any, Dict, List, Optional
 
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
+
+from agent.core.checkpointer import create_checkpointer
 from agent.core.graph_types import GraphBuilder
-from agent.graphs.default import default_graph_builder
+from agent.core.runtime_context import AgentRuntimeContext
+from agent.core.state import AgentState
 from agent.instructions import AgentType
+
+def default_graph_builder(
+    llm=None,
+    tools: Optional[List] = None,
+    system_prompt: Optional[str] = None,
+    agent_type: AgentType = AgentType.CODING,
+    checkpointer=None,
+    **kwargs,
+) -> CompiledStateGraph:
+    """Default graph builder — topology: START → llm_call ↔ tool_node → END."""
+    from agent.core.nodes import create_llm_call, create_tool_node, should_continue
+
+    if checkpointer is None:
+        checkpointer = create_checkpointer()
+
+    tools = tools or []
+    tools_by_name = {tool.name: tool for tool in tools}
+
+    llm_call = create_llm_call(tools, system_prompt=system_prompt, agent_type=agent_type)
+    tool_node = create_tool_node(tools_by_name)
+
+    builder = StateGraph(AgentState, context_schema=AgentRuntimeContext)
+    builder.add_node("llm_call", llm_call)
+    builder.add_node("tool_node", tool_node)
+    builder.add_edge(START, "llm_call")
+    builder.add_conditional_edges("llm_call", should_continue, ["tool_node", END])
+    builder.add_edge("tool_node", "llm_call")
+
+    return builder.compile(checkpointer=checkpointer)
+
 
 GRAPH_BUILDERS: Dict[str, GraphBuilder] = {
     "default": default_graph_builder,
