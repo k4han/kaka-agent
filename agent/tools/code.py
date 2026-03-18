@@ -13,12 +13,13 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 
-from agent.core.runtime_context import get_current_working_dir
+from agent.utils.runtime_context import get_current_working_dir
 from agent.utils.sandbox import (
     ExecutionErrorCode,
     ExecutionResult,
     build_safe_env,
 )
+from agent.utils.runtime_context import get_current_working_dir
 
 # ===================== Constants =====================
 

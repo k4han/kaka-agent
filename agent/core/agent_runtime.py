@@ -5,7 +5,7 @@ from typing import Dict
 
 from agent.core.facade import AgentFacade
 from agent.instructions import AgentType
-from agent.services.config_store import ConfigStore
+from agent.services.core.config_store import ConfigStore
 
 
 class AgentRuntimeProvider:

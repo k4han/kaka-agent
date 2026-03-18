@@ -113,8 +113,8 @@ class ScheduleToolkit:
         """Tạo scheduled task mới. config được LangChain tự inject."""
         scheduler = self._scheduler
         if not scheduler:
-            from agent.services.provider import services
-            from agent.services.scheduler import SchedulerService
+            from agent.services.core.provider import services
+            from agent.services.scheduler.scheduler import SchedulerService
             scheduler = services.get(SchedulerService)
         if not scheduler.is_started:
             return (
@@ -188,8 +188,8 @@ class ScheduleToolkit:
         """Liệt kê tất cả scheduled tasks của user hiện tại."""
         scheduler = self._scheduler
         if not scheduler:
-            from agent.services.provider import services
-            from agent.services.scheduler import SchedulerService
+            from agent.services.core.provider import services
+            from agent.services.scheduler.scheduler import SchedulerService
             scheduler = services.get(SchedulerService)
         configurable = (config or {}).get("configurable", {})
         user_id = configurable.get(
@@ -236,8 +236,8 @@ class ScheduleToolkit:
         """Hủy scheduled task theo job_id."""
         scheduler = self._scheduler
         if not scheduler:
-            from agent.services.provider import services
-            from agent.services.scheduler import SchedulerService
+            from agent.services.core.provider import services
+            from agent.services.scheduler.scheduler import SchedulerService
             scheduler = services.get(SchedulerService)
         configurable = (config or {}).get("configurable", {})
         user_id = configurable.get(

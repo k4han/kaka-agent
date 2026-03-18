@@ -3,8 +3,8 @@
 from fastapi import APIRouter, HTTPException
 
 from agent.providers.factory import get_dashboard_configured_model_catalog
-from agent.services.config_store import ConfigStore
-from agent.services.provider import services
+from agent.services.core.config_store import ConfigStore
+from agent.services.core.provider import services
 
 from ..schemas import ConfigBatchUpdateRequest, ConfigUpdateRequest
 

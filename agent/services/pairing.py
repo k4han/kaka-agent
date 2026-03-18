@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from agent.config import settings
-from agent.services.config_store import ConfigStore
+from agent.services.core.config_store import ConfigStore
 
 logger = logging.getLogger(__name__)
 

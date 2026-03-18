@@ -9,7 +9,7 @@ from agent.config import settings
 from agent.core.graph import create_agent, get_graph_builder
 from agent.core.graph_types import GraphBuilder
 from agent.core.llm_cache import get_llm
-from agent.core.runtime_context import AgentRuntimeContext
+from agent.utils.runtime_context import AgentRuntimeContext
 from agent.instructions import AgentType
 from agent.services.memory_service import MemoryService
 from agent.tools.loader import get_default_tools

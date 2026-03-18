@@ -13,8 +13,8 @@ from agent.providers.factory import (
     get_builtin_provider_catalog,
     get_builtin_provider_specs,
 )
-from agent.services.config_store import ConfigStore
-from agent.services.provider import services
+from agent.services.core.config_store import ConfigStore
+from agent.services.core.provider import services
 
 from ..schemas import (
     OpenAICompatibleModelFetchRequest,

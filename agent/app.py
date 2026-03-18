@@ -47,8 +47,8 @@ async def shutdown(interface_registry, bot_manager, scheduler):
             logger.info(f"Flushed & closed {len(closed)} checkpointer(s)")
 
     try:
-        from agent.services.agent_runtime import AgentRuntimeProvider
-        from agent.services.provider import services
+        from agent.core.agent_runtime import AgentRuntimeProvider
+        from agent.services.core.provider import services
         runtime_provider = services.get(AgentRuntimeProvider)
         await runtime_provider.aclose()
     except Exception as e:
@@ -56,7 +56,7 @@ async def shutdown(interface_registry, bot_manager, scheduler):
 
     try:
         from agent.tools.bash_tools.manager import TerminalSessionManager
-        from agent.services.provider import services
+        from agent.services.core.provider import services
         if services.has(TerminalSessionManager):
             session_manager = services.get(TerminalSessionManager)
             session_manager.close_all_sessions()
@@ -81,12 +81,12 @@ async def run_agent():
     )
     from agent.providers.factory import get_dashboard_configured_model_options
     from agent.runtime.interface_registry import InterfaceRegistry
-    from agent.services.agent_runtime import AgentRuntimeProvider
-    from agent.services.bot_manager import BotManager
-    from agent.services.config_store import ConfigStore
-    from agent.services.container import init_services
-    from agent.services.provider import services
-    from agent.services.scheduler import SchedulerService
+    from agent.core.agent_runtime import AgentRuntimeProvider
+    from agent.services.bots.bot_manager import BotManager
+    from agent.services.core.config_store import ConfigStore
+    from agent.services.core.container import init_services
+    from agent.services.core.provider import services
+    from agent.services.scheduler.scheduler import SchedulerService
 
     # 1. Initialize Core Services
     init_services()

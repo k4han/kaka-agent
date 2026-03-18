@@ -5,9 +5,9 @@ from typing import Optional
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 
 from agent.config import settings
-from agent.services.auth import AuthService
-from agent.services.event_bus import Event, EventBus
-from agent.services.provider import services
+from agent.services.auth.auth import AuthService
+from agent.services.core.event_bus import Event, EventBus
+from agent.services.core.provider import services
 
 from ..dependencies import require_auth
 from ..schemas import ChangePasswordRequest, LoginRequest

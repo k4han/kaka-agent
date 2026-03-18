@@ -4,7 +4,7 @@ from langchain_core.messages import SystemMessage
 from langgraph.runtime import Runtime
 
 from agent.core.llm_cache import get_llm
-from agent.core.runtime_context import (
+from agent.utils.runtime_context import (
     AgentRuntimeContext,
     get_active_tools_from_runtime,
     get_model_from_runtime,

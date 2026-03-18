@@ -6,7 +6,7 @@ from aiogram import Dispatcher
 from aiogram.filters import Command
 from aiogram.types import Message
 
-from agent.services.event_bus import Event
+from agent.services.core.event_bus import Event
 
 logger = logging.getLogger(__name__)
 

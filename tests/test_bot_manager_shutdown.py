@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from agent.services.bot_manager import BotManager
+from agent.services.bots.bot_manager import BotManager
 
 
 class _DummyEventBus:

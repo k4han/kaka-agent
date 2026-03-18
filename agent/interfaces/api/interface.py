@@ -10,8 +10,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from agent.config import settings
 from agent.interfaces.base import BaseInterface
-from agent.services.bot_manager import BotManager
-from agent.services.provider import services
+from agent.services.bots.bot_manager import BotManager
+from agent.services.core.provider import services
 
 logger = logging.getLogger(__name__)
 

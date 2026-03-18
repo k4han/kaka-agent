@@ -8,7 +8,7 @@ import tempfile
 
 import pytest
 
-from agent.services.config_store import ConfigStore
+from agent.services.core.config_store import ConfigStore
 
 
 @pytest.fixture

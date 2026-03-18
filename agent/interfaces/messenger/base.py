@@ -6,7 +6,7 @@ from typing import AsyncGenerator, Optional
 
 from agent.config import settings
 from agent.core.facade import AgentFacade
-from agent.core.runtime_context import InterfaceProfile
+from agent.utils.runtime_context import InterfaceProfile
 from agent.interfaces.base import BaseInterface
 
 logger = logging.getLogger(__name__)
@@ -135,8 +135,8 @@ class BaseMessengerBot(BaseInterface):
 
             # Publish event to increment message count
             try:
-                from agent.services.event_bus import Event, EventBus
-                from agent.services.provider import services
+                from agent.services.core.event_bus import Event, EventBus
+                from agent.services.core.provider import services
                 event_bus = services.get(EventBus)
                 if event_bus:
                     # Non-blocking publish with asyncio.create_task if needed, or await directly?
@@ -168,8 +168,8 @@ class BaseMessengerBot(BaseInterface):
 
         # Publish event to increment message count sau khi stream xong
         try:
-            from agent.services.event_bus import Event, EventBus
-            from agent.services.provider import services
+            from agent.services.core.event_bus import Event, EventBus
+            from agent.services.core.provider import services
             event_bus = services.get(EventBus)
             if event_bus:
                 await event_bus.publish(

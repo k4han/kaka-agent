@@ -3,8 +3,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from agent.services.bot_manager import BotManager
-from agent.services.event_bus import Event, EventBus
+from agent.services.bots.bot_manager import BotManager
+from agent.services.core.event_bus import Event, EventBus
 
 
 @pytest.mark.asyncio

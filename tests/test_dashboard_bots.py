@@ -5,8 +5,8 @@ from httpx import ASGITransport
 
 from agent.dashboard.app import setup_dashboard_routes
 from agent.dashboard.dependencies import require_auth
-from agent.services.bot_manager import BotInfo, BotManager, BotStatus
-from agent.services.config_store import ConfigStore
+from agent.services.bots.bot_manager import BotInfo, BotManager, BotStatus
+from agent.services.core.config_store import ConfigStore
 from agent.services.provider import services
 
 

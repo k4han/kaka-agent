@@ -10,7 +10,7 @@ from httpx import ASGITransport
 from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 
 from agent.interfaces.acp.interface import ACPInterface
-from agent.services.config_store import ConfigStore
+from agent.services.core.config_store import ConfigStore
 from agent.services.provider import services
 
 

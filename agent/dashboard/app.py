@@ -11,8 +11,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from agent.config import settings
-from agent.services.config_store import ConfigStore
-from agent.services.provider import services
+from agent.services.core.config_store import ConfigStore
+from agent.services.core.provider import services
 
 from .dependencies import require_auth
 from .schemas import HealthResponse

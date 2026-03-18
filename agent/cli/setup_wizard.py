@@ -9,7 +9,7 @@ import logging
 import questionary
 
 from agent.providers.specs import get_builtin_provider_specs
-from agent.services.config_store import ConfigStore
+from agent.services.core.config_store import ConfigStore
 
 logger = logging.getLogger(__name__)
 

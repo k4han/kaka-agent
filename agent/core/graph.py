@@ -6,7 +6,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 from agent.core.checkpointer import create_checkpointer
 from agent.core.graph_types import GraphBuilder
-from agent.core.runtime_context import AgentRuntimeContext
+from agent.utils.runtime_context import AgentRuntimeContext
 from agent.core.state import AgentState
 from agent.instructions import AgentType
 

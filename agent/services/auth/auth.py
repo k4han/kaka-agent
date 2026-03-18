@@ -12,8 +12,8 @@ from typing import Optional
 import jwt
 
 from agent.config import settings
-from agent.services.config_store import ConfigStore
-from agent.services.user_store import UserStore
+from agent.services.core.config_store import ConfigStore
+from agent.services.auth.user_store import UserStore
 
 logger = logging.getLogger(__name__)
 

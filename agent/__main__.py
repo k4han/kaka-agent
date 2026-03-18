@@ -24,7 +24,7 @@ def main() -> int:
         return handle_config_command(sys.argv[2:])
 
     from agent.cli.setup_wizard import needs_setup, run_setup_wizard
-    from agent.services.config_store import ConfigStore as _CS
+    from agent.services.core.config_store import ConfigStore as _CS
     _setup_store = _CS()
     _setup_store.migrate_from_legacy()
     _setup_store.bootstrap_defaults()

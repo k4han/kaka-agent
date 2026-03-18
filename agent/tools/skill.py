@@ -3,7 +3,7 @@ from typing import List
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 
-from agent.core.runtime_context import resolve_working_dir
+from agent.utils.runtime_context import resolve_working_dir
 from agent.instructions.skill_loader import load_skill_detail
 
 

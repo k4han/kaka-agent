@@ -6,7 +6,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END
 from langgraph.runtime import Runtime
 
-from agent.core.runtime_context import (
+from agent.utils.runtime_context import (
     AgentRuntimeContext,
     reset_current_working_dir,
     resolve_working_dir,

@@ -2,7 +2,7 @@ from agent.providers.factory import (
     get_dashboard_configured_model_options,
     get_providers_config,
 )
-from agent.services.config_store import ConfigStore
+from agent.services.core.config_store import ConfigStore
 from agent.services.provider import services
 
 

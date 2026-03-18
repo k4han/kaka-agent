@@ -2,10 +2,10 @@
 
 from fastapi import APIRouter, HTTPException
 
-from agent.services.bot_manager import BotManager, BotStatus
-from agent.services.bot_registry import KNOWN_FACTORIES
-from agent.services.config_store import ConfigStore
-from agent.services.provider import services
+from agent.services.bots.bot_manager import BotManager, BotStatus
+from agent.services.bots.bot_registry import KNOWN_FACTORIES
+from agent.services.core.config_store import ConfigStore
+from agent.services.core.provider import services
 
 from ..schemas import BotActionResponse
 
@@ -62,7 +62,7 @@ async def get_bot_status(name: str):
 async def start_bot(name: str):
     """Start a registered bot."""
     from agent.interfaces.profiles import DISCORD_PROFILE, TELEGRAM_PROFILE
-    from agent.services.agent_runtime import AgentRuntimeProvider
+    from agent.core.agent_runtime import AgentRuntimeProvider
 
     bot_manager = services.get(BotManager)
     config_store = services.get(ConfigStore)

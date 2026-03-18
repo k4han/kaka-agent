@@ -157,7 +157,7 @@ class DiscordBot(BaseMessengerBot):
             success = self.pairing_service.verify_code(code, "discord", user_id, username)
 
         if success and self.event_bus:
-            from agent.services.event_bus import Event
+            from agent.services.core.event_bus import Event
             await self.event_bus.publish(
                 Event(
                     type="audit",

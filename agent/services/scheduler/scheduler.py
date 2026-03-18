@@ -19,8 +19,8 @@ from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
 from agent.config import settings
-from agent.services.event_bus import Event
-from agent.services.scheduler_storage import (
+from agent.services.core.event_bus import Event
+from agent.services.scheduler.scheduler_storage import (
     ScheduledTask,
     create_scheduler_storage,
 )

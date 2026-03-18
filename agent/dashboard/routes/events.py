@@ -5,8 +5,8 @@ import asyncio
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
-from agent.services.event_bus import EventBus
-from agent.services.provider import services
+from agent.services.core.event_bus import EventBus
+from agent.services.core.provider import services
 
 router = APIRouter(tags=["events"])
 

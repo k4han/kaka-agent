@@ -93,7 +93,7 @@ def test_change_password(user_store):
 
 def test_ensure_admin_migration(user_store, tmp_path):
     """Test migration from ConfigStore auth params."""
-    from agent.services.config_store import ConfigStore
+    from agent.services.core.config_store import ConfigStore
 
     cs = ConfigStore(db_path=str(tmp_path / "config.db"))
     import bcrypt

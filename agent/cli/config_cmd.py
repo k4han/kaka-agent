@@ -14,7 +14,7 @@ import json
 import sys
 from typing import Sequence
 
-from agent.services.config_store import ConfigStore
+from agent.services.core.config_store import ConfigStore
 
 
 def _get_store() -> ConfigStore:

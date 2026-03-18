@@ -1,6 +1,6 @@
 """Predefined InterfaceProfile instances for each platform."""
 
-from agent.core.runtime_context import InterfaceProfile
+from agent.utils.runtime_context import InterfaceProfile
 
 ACP_PROFILE = InterfaceProfile(
     interface_type="acp",

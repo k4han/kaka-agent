@@ -10,8 +10,8 @@ router = APIRouter(tags=["schedules"])
 @router.get("")
 async def list_schedules(user_id: str | None = None, include_inactive: bool = False):
     """List scheduled tasks. Optionally filter by user_id."""
-    from agent.services.provider import services
-    from agent.services.scheduler import SchedulerService
+    from agent.services.core.provider import services
+    from agent.services.scheduler.scheduler import SchedulerService
 
     scheduler = services.get(SchedulerService)
     if not scheduler.is_started:
@@ -28,8 +28,8 @@ async def list_schedules(user_id: str | None = None, include_inactive: bool = Fa
 @router.get("/{job_id}")
 async def get_schedule(job_id: str):
     """Get a specific scheduled task."""
-    from agent.services.provider import services
-    from agent.services.scheduler import SchedulerService
+    from agent.services.core.provider import services
+    from agent.services.scheduler.scheduler import SchedulerService
 
     scheduler = services.get(SchedulerService)
     task = await scheduler.storage.get_task(job_id)
@@ -41,8 +41,8 @@ async def get_schedule(job_id: str):
 @router.post("")
 async def create_schedule(request: ScheduleCreateRequest):
     """Create a new scheduled task."""
-    from agent.services.provider import services
-    from agent.services.scheduler import SchedulerService
+    from agent.services.core.provider import services
+    from agent.services.scheduler.scheduler import SchedulerService
 
     scheduler = services.get(SchedulerService)
     if not scheduler.is_started:
@@ -66,8 +66,8 @@ async def create_schedule(request: ScheduleCreateRequest):
 @router.patch("/{job_id}")
 async def toggle_schedule(job_id: str):
     """Toggle a schedule's active state (pause/resume)."""
-    from agent.services.provider import services
-    from agent.services.scheduler import SchedulerService
+    from agent.services.core.provider import services
+    from agent.services.scheduler.scheduler import SchedulerService
 
     scheduler = services.get(SchedulerService)
     task = await scheduler.toggle_job(job_id)
@@ -83,8 +83,8 @@ async def toggle_schedule(job_id: str):
 @router.delete("/{job_id}")
 async def delete_schedule(job_id: str):
     """Delete a scheduled task (admin, no ownership check)."""
-    from agent.services.provider import services
-    from agent.services.scheduler import SchedulerService
+    from agent.services.core.provider import services
+    from agent.services.scheduler.scheduler import SchedulerService
 
     scheduler = services.get(SchedulerService)
     removed = await scheduler.force_remove_job(job_id)

@@ -3,7 +3,7 @@ import asyncio
 import pytest
 
 from agent.runtime.interface_registry import InterfaceRegistry
-from agent.services.bot_manager import BotManager, BotStatus
+from agent.services.bots.bot_manager import BotManager, BotStatus
 
 
 class MockBot:

@@ -2,9 +2,9 @@
 
 from fastapi import APIRouter, HTTPException
 
-from agent.services.event_bus import Event, EventBus
+from agent.services.core.event_bus import Event, EventBus
 from agent.services.pairing import PairingService
-from agent.services.provider import services
+from agent.services.core.provider import services
 
 router = APIRouter(tags=["pairing"])
 

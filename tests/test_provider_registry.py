@@ -4,7 +4,7 @@ import pytest
 
 from agent.providers.registry import ProviderRegistry
 from agent.providers.specs import get_builtin_provider_specs
-from agent.services.config_store import ConfigStore
+from agent.services.core.config_store import ConfigStore
 from agent.services.provider import services
 
 

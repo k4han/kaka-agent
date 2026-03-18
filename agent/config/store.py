@@ -440,7 +440,7 @@ class ConfigStore:
         if not self._event_bus:
             return
         try:
-            from agent.services.event_bus import Event
+            from agent.services.core.event_bus import Event
             asyncio.create_task(self._event_bus.publish(Event(
                 type="config-change",
                 data={"key": key, "value": value if not self.is_sensitive(key) else "***"}

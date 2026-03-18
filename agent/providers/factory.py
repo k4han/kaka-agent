@@ -26,8 +26,8 @@ def _openai_factory(model_name: str, config: dict[str, Any]):
 def _get_config_store():
     """Get ConfigStore if service registry is initialized, otherwise return None."""
     try:
-        from agent.services.config_store import ConfigStore
-        from agent.services.provider import services
+        from agent.services.core.config_store import ConfigStore
+        from agent.services.core.provider import services
 
         return services.get(ConfigStore)
     except Exception:
