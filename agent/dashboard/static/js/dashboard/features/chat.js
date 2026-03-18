@@ -113,11 +113,19 @@ window.KakaDashboard = window.KakaDashboard || {};
 
             _pushChatMessage(message) {
                 const normalized = this._normalizeChatMessage(message);
+                // Add to array
                 this.chatMessages.push(normalized);
+                console.log('Pushed message:', normalized.type, 'Total messages:', this.chatMessages.length);
+                // Force Alpine.js to detect the change
+                this.chatMessages = [...this.chatMessages];
+                console.log('After force update, messages:', this.chatMessages.length);
                 this.$nextTick(() => {
                     const container = document.getElementById('chatMessages');
                     if (container) {
+                        console.log('Container found, scrolling to bottom');
                         container.scrollTop = container.scrollHeight;
+                    } else {
+                        console.log('Container NOT found!');
                     }
                 });
                 return normalized;
@@ -158,7 +166,7 @@ window.KakaDashboard = window.KakaDashboard || {};
 
             async clearChatHistory() {
                 if (!this.chatSessionId) return;
-                if (!confirm('Xóa toàn bộ lịch sử chat hiện tại?')) return;
+                if (!confirm('Bạn có chắc chắn muốn xóa toàn bộ lịch sử chat hiện tại?')) return;
                 try {
                     this.stopChatStream();
                     const res = await api(`/api/chat/sessions/${this.chatSessionId}`, 'DELETE');
@@ -167,7 +175,10 @@ window.KakaDashboard = window.KakaDashboard || {};
                     }
                     this.chatMessages = [];
                     this.chatError = '';
+                    localStorage.removeItem('kaka-dashboard-chat-session');
+                    this.chatSessionId = '';
                     this.toast('Đã xóa lịch sử chat', 'success');
+                    setTimeout(() => this.ensureChatSession(), 500);
                 } catch (error) {
                     this.toast(`Xóa chat thất bại: ${error.message}`, 'error');
                 }
@@ -187,79 +198,77 @@ window.KakaDashboard = window.KakaDashboard || {};
                 this.chatInput = '';
                 this.resetChatInputHeight();
 
-                let assistantMessage = null;
-                const controller = new AbortController();
-                this.chatController = controller;
+                // Tạo message trống cho assistant
+                const assistantMsg = this._pushChatMessage({ type: 'assistant', text: '' });
+                const assistantIdx = this.chatMessages.findIndex(m => m.id === assistantMsg.id);
 
                 try {
-                    const res = await fetch(`${API}/api/chat/sessions/${this.chatSessionId}/messages`, {
+                    // Non-streaming: đợi full response
+                    const res = await fetch(`${API}/api/chat/sessions/${this.chatSessionId}/messages?stream=false`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         credentials: 'same-origin',
                         body: JSON.stringify({ text }),
-                        signal: controller.signal,
                     });
 
                     if (res.status === 401) {
                         window.dispatchEvent(new CustomEvent('auth-expired'));
                         throw new Error('Session expired');
                     }
-                    if (!res.ok || !res.body) {
+                    if (!res.ok) {
                         const err = await res.json().catch(() => ({ detail: res.statusText }));
                         throw new Error(err.detail || 'Chat request failed');
                     }
 
-                    const reader = res.body.getReader();
-                    const decoder = new TextDecoder();
-                    let buffer = '';
+                    // Đọc toàn bộ response
+                    const data = await res.json();
+                    console.log('Chat response:', data);
 
-                    while (true) {
-                        const { done, value } = await reader.read();
-                        if (done) break;
-
-                        buffer += decoder.decode(value, { stream: true });
-                        const events = buffer.split('\n\n');
-                        buffer = events.pop() || '';
-
-                        for (const rawEvent of events) {
-                            const line = rawEvent.split('\n').find((item) => item.startsWith('data: '));
-                            if (!line) continue;
-
-                            const payload = JSON.parse(line.slice(6));
-
-                            if (payload.event_type === 'assistant_delta' || payload.event_type === 'final') {
-                                if (!assistantMessage) {
-                                    assistantMessage = this._pushChatMessage({ type: 'assistant', text: '' });
-                                }
-                                assistantMessage.text += payload.text || '';
-                            } else if (payload.event_type === 'tool_call') {
-                                this._appendToolEvent({
-                                    type: 'tool_call',
-                                    text: payload.text || '[tool_call]',
-                                    tool_calls: payload.tool_calls || [],
-                                });
-                            } else if (payload.event_type === 'tool_result') {
-                                this._appendToolEvent({
-                                    type: 'tool_result',
-                                    text: payload.text || '[tool_result]',
-                                    tool_result: payload.tool_result || null,
-                                });
-                            } else if (payload.event_type === 'error') {
-                                this.chatError = payload.text || 'Chat stream error';
-                                this._pushChatMessage({ type: 'system', text: this.chatError });
-                            } else if (payload.event_type === 'done') {
-                                this.chatLoading = false;
-                            }
-                        }
+                    // Cập nhật assistant message với text từ response
+                    console.log('Updating assistant at idx:', assistantIdx, 'Response:', data.text);
+                    if (assistantIdx !== -1) {
+                        const fullText = data.text || data.content || '';
+                        // Create new array to ensure Alpine.js detects change
+                        const newMessages = [...this.chatMessages];
+                        newMessages[assistantIdx] = {
+                            ...newMessages[assistantIdx],
+                            text: fullText.trim()
+                        };
+                        this.chatMessages = newMessages;
+                        console.log('Updated messages:', this.chatMessages.map(m => m.type + ':' + m.text.substring(0, 20)));
                     }
+
+                    // Xử lý tool_calls nếu có
+                    if (data.tool_calls && data.tool_calls.length > 0) {
+                        this._appendToolEvent({
+                            type: 'tool_call',
+                            text: '[tool_call]',
+                            tool_calls: data.tool_calls,
+                        });
+                    }
+
+                    // Xử lý tool_result nếu có
+                    if (data.tool_result) {
+                        this._appendToolEvent({
+                            type: 'tool_result',
+                            text: '[tool_result]',
+                            tool_result: data.tool_result,
+                        });
+                    }
+
                 } catch (error) {
-                    if (error.name !== 'AbortError') {
-                        this.chatError = error.message || 'Chat failed';
-                        this.toast(`Chat lỗi: ${this.chatError}`, 'error');
+                    this.chatError = error.message || 'Chat failed';
+                    // Cập nhật assistant message với lỗi
+                    if (assistantIdx !== -1) {
+                        this.chatMessages[assistantIdx] = {
+                            ...this.chatMessages[assistantIdx],
+                            text: 'Lỗi: ' + (this.chatError)
+                        };
+                        this.chatMessages = this.chatMessages.slice();
                     }
+                    this.toast(`Chat lỗi: ${this.chatError}`, 'error');
                 } finally {
                     this.chatLoading = false;
-                    this.chatController = null;
                 }
             },
 

@@ -27,7 +27,7 @@ async def auth_status(session_token: Optional[str] = Cookie(None)):
     if session_token:
         payload = auth.verify_token(session_token)
         if payload:
-            from agent.services.user_store import UserStore
+            from agent.services.auth.user_store import UserStore
             user = services.get(UserStore).get_by_id(payload.get("sub"))
             if user and user.is_active:
                 authenticated = True

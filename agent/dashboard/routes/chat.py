@@ -2,14 +2,17 @@
 
 import ast
 import json
+import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse, JSONResponse
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from ..dependencies import require_auth
 from ..schemas import ChatMessageRequest
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["chat"])
 
@@ -187,8 +190,9 @@ async def stream_chat_message(
     session_id: str,
     request: ChatMessageRequest,
     auth_data: dict = Depends(require_auth),
+    stream: bool = Query(True, description="Use SSE streaming"),
 ):
-    """Stream dashboard chat response over SSE."""
+    """Stream dashboard chat response over SSE or return JSON response."""
     canonical = _canonical_session_id(auth_data)
     if session_id != canonical:
         raise HTTPException(status_code=403, detail="Forbidden session")
@@ -199,20 +203,46 @@ async def stream_chat_message(
 
     facade = _require_facade()
 
+    # Non-streaming mode: return JSON directly
+    if not stream:
+        try:
+            response = await facade.chat(
+                message=message_text,
+                thread_id=canonical,
+                interface_profile=_interface_profile,
+            )
+            return JSONResponse(content={
+                "text": response or "Không có phản hồi từ AI",
+                "content": response or "",
+            })
+        except Exception as exc:
+            logger.error(f"Chat error: {exc}", exc_info=True)
+            return JSONResponse(
+                content={"text": f"Lỗi: {str(exc)}", "content": ""},
+                status_code=500
+            )
+
+    # Streaming mode: use SSE
     async def generate():
         sent_text_chunk = False
         last_final_text = ""
+        received_events = 0
         try:
             async for event in facade.stream_chat(
                 message=message_text,
                 thread_id=canonical,
                 interface_profile=_interface_profile,
             ):
+                received_events += 1
+                logger.debug(f"Stream event #{received_events}: {type(event)} - {event.keys() if isinstance(event, dict) else 'N/A'}")
+                
                 if not isinstance(event, dict):
+                    logger.warning(f"Event is not a dict: {type(event)}")
                     continue
 
                 messages = event.get("messages")
                 if not messages:
+                    logger.warning(f"Event has no messages: {event.keys()}")
                     continue
 
                 last_msg = messages[-1]
@@ -229,37 +259,44 @@ async def stream_chat_message(
                     if event_type == "tool_call":
                         payload["tool_calls"] = _extract_tool_calls(last_msg)
                         payload["text"] = f"[tool_call] {', '.join(tools) or 'tool'}"
+                        yield f"data: {json.dumps(payload)}\n\n"
                     elif event_type == "final":
                         current_text = _extract_text_content(last_msg.content)
                         text_delta = _delta_text(last_final_text, current_text)
                         last_final_text = current_text
-                        if not text_delta:
-                            continue
-                        payload["event_type"] = "assistant_delta"
-                        payload["text"] = text_delta
-                        sent_text_chunk = True
-                    else:
-                        continue
+                        if text_delta:
+                            payload["event_type"] = "assistant_delta"
+                            payload["text"] = text_delta
+                            sent_text_chunk = True
+                            yield f"data: {json.dumps(payload)}\n\n"
+                    # Skip unknown event types silently
                 elif isinstance(last_msg, ToolMessage):
                     payload["event_type"] = "tool_result"
                     payload["tool_result"] = _extract_tool_result(last_msg, tools)
                     payload["text"] = f"[tool_result] {payload['tool_result']['name']}"
-                else:
-                    continue
+                    yield f"data: {json.dumps(payload)}\n\n"
 
-                yield f"data: {json.dumps(payload)}\n\n"
-
+            logger.info(f"Stream completed: received {received_events} events, sent_text_chunk={sent_text_chunk}")
+            
+            # Fallback: nếu không có chunk nào được gửi, gọi chat thông thường
             if not sent_text_chunk:
-                response = await facade.chat(
-                    message=message_text,
-                    thread_id=canonical,
-                    interface_profile=_interface_profile,
-                )
-                yield f"data: {json.dumps({'text': response, 'event_type': 'final', 'tools': [], 'tool_calls': [], 'tool_result': None})}\n\n"
+                try:
+                    logger.info("Using fallback chat() method")
+                    response = await facade.chat(
+                        message=message_text,
+                        thread_id=canonical,
+                        interface_profile=_interface_profile,
+                    )
+                    logger.info(f"Fallback response: {response[:100] if response else 'None'}...")
+                    yield f"data: {json.dumps({'text': response or 'Không có phản hồi từ AI', 'event_type': 'final', 'tools': [], 'tool_calls': [], 'tool_result': None})}\n\n"
+                except Exception as fallback_error:
+                    logger.error(f"Chat fallback failed: {fallback_error}")
+                    yield f"data: {json.dumps({'text': f'Lỗi: {str(fallback_error)}', 'event_type': 'error', 'tools': [], 'tool_calls': [], 'tool_result': None})}\n\n"
 
             yield f"data: {json.dumps({'text': '', 'event_type': 'done', 'tools': [], 'tool_calls': [], 'tool_result': None})}\n\n"
         except Exception as exc:
-            yield f"data: {json.dumps({'text': f'Error: {exc}', 'event_type': 'error', 'tools': [], 'tool_calls': [], 'tool_result': None})}\n\n"
+            logger.error(f"Stream chat error: {exc}", exc_info=True)
+            yield f"data: {json.dumps({'text': f'Error: {str(exc)}', 'event_type': 'error', 'tools': [], 'tool_calls': [], 'tool_result': None})}\n\n"
             yield f"data: {json.dumps({'text': '', 'event_type': 'done', 'tools': [], 'tool_calls': [], 'tool_result': None})}\n\n"
 
     return StreamingResponse(generate(), media_type="text/event-stream")

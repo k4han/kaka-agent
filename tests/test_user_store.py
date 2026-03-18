@@ -5,7 +5,7 @@ import tempfile
 
 import pytest
 
-from agent.services.user_store import UserStore
+from agent.services.auth.user_store import UserStore
 
 
 @pytest.fixture
