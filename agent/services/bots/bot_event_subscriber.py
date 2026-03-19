@@ -4,7 +4,7 @@ import asyncio
 import inspect
 import logging
 from contextlib import suppress
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Optional
 
 from agent.services.core.event_bus import Event
 

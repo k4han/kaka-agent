@@ -61,8 +61,8 @@ async def get_bot_status(name: str):
 @router.post("/{name}/start", response_model=BotActionResponse)
 async def start_bot(name: str):
     """Start a registered bot."""
-    from agent.interfaces.profiles import DISCORD_PROFILE, TELEGRAM_PROFILE
     from agent.core.agent_runtime import AgentRuntimeProvider
+    from agent.interfaces.profiles import DISCORD_PROFILE, TELEGRAM_PROFILE
 
     bot_manager = services.get(BotManager)
     config_store = services.get(ConfigStore)

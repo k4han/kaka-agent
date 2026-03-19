@@ -3,16 +3,16 @@
 import logging
 from typing import Any, Callable, Optional
 
-from agent.interfaces.registry import InterfaceRegistry
 from agent.core.agent_runtime import AgentRuntimeProvider
+from agent.interfaces.registry import InterfaceRegistry
 from agent.services.auth.auth import AuthService
+from agent.services.auth.user_store import UserStore
 from agent.services.bots.bot_manager import BotManager
 from agent.services.core.config_store import ConfigStore
 from agent.services.core.event_bus import EventBus
-from agent.services.pairing import PairingService
 from agent.services.core.provider import services
+from agent.services.pairing import PairingService
 from agent.services.scheduler.scheduler import SchedulerService
-from agent.services.auth.user_store import UserStore
 from agent.tools.bash_tools.manager import TerminalSessionManager
 
 logger = logging.getLogger(__name__)

@@ -8,8 +8,8 @@ This module contains core services that other services depend on:
 Note: init_services is in container.py - import directly from there if needed.
 """
 
-from agent.services.core.event_bus import Event, EventBus
 from agent.services.core.config_store import ConfigStore
+from agent.services.core.event_bus import Event, EventBus
 from agent.services.core.provider import ServiceProvider, services
 
 __all__ = [

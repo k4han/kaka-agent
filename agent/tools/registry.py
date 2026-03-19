@@ -49,7 +49,7 @@ class ToolRegistry:
         """
         if name not in self._toolkit_classes:
             raise KeyError(f"Toolkit '{name}' not registered")
-        
+
         if name not in self._instances:
             kwargs = {**self._toolkit_kwargs.get(name, {}), **override_kwargs}
             try:
@@ -71,7 +71,7 @@ class ToolRegistry:
         """
         if names is None:
             names = list(self._toolkit_classes.keys())
-        
+
         tools = []
         for name in names:
             if name not in self._toolkit_classes:

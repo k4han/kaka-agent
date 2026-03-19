@@ -6,7 +6,7 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import StreamingResponse, JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from ..dependencies import require_auth
@@ -235,7 +235,7 @@ async def stream_chat_message(
             ):
                 received_events += 1
                 logger.debug(f"Stream event #{received_events}: {type(event)} - {event.keys() if isinstance(event, dict) else 'N/A'}")
-                
+
                 if not isinstance(event, dict):
                     logger.warning(f"Event is not a dict: {type(event)}")
                     continue
@@ -277,7 +277,7 @@ async def stream_chat_message(
                     yield f"data: {json.dumps(payload)}\n\n"
 
             logger.info(f"Stream completed: received {received_events} events, sent_text_chunk={sent_text_chunk}")
-            
+
             # Fallback: nếu không có chunk nào được gửi, gọi chat thông thường
             if not sent_text_chunk:
                 try:

@@ -2,8 +2,8 @@ from typing import Any, Dict, List
 
 from langchain_core.tools import StructuredTool
 
-from agent.utils.runtime_context import get_current_working_dir
 from agent.services.core.provider import services
+from agent.utils.runtime_context import get_current_working_dir
 
 from .manager import TerminalSessionManager
 from .schemas import (
