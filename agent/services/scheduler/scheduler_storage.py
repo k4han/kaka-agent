@@ -235,8 +235,15 @@ class SQLiteTaskStorage(TaskStorage):
     async def list_active_tasks(
         self, user_id: str, chat_id: str | None = None
     ) -> List[ScheduledTask]:
-        query = "SELECT * FROM scheduled_tasks WHERE (user_id = ? OR chat_id = ?) AND is_active = 1 ORDER BY created_at DESC"
-        params = (user_id, chat_id if chat_id else user_id)
+        """List active tasks for a user. Filter by user_id, optionally by chat_id."""
+        # If chat_id provided, filter by both user_id AND chat_id for precise results
+        if chat_id:
+            query = "SELECT * FROM scheduled_tasks WHERE user_id = ? AND chat_id = ? AND is_active = 1 ORDER BY created_at DESC"
+            params = (user_id, chat_id)
+        else:
+            # Only filter by user_id
+            query = "SELECT * FROM scheduled_tasks WHERE user_id = ? AND is_active = 1 ORDER BY created_at DESC"
+            params = (user_id,)
 
         async with aiosqlite.connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
@@ -380,8 +387,15 @@ class PostgresTaskStorage(TaskStorage):
     async def list_active_tasks(
         self, user_id: str, chat_id: str | None = None
     ) -> List[ScheduledTask]:
-        query = "SELECT * FROM scheduled_tasks WHERE (user_id = %s OR chat_id = %s) AND is_active = TRUE ORDER BY created_at DESC"
-        params = (user_id, chat_id if chat_id else user_id)
+        """List active tasks for a user. Filter by user_id, optionally by chat_id."""
+        # If chat_id provided, filter by both user_id AND chat_id for precise results
+        if chat_id:
+            query = "SELECT * FROM scheduled_tasks WHERE user_id = %s AND chat_id = %s AND is_active = TRUE ORDER BY created_at DESC"
+            params = (user_id, chat_id)
+        else:
+            # Only filter by user_id
+            query = "SELECT * FROM scheduled_tasks WHERE user_id = %s AND is_active = TRUE ORDER BY created_at DESC"
+            params = (user_id,)
 
         async with self._pool.connection() as conn:
             cursor = await conn.execute(query, params)

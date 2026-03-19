@@ -192,13 +192,26 @@ class ScheduleToolkit:
             from agent.services.scheduler.scheduler import SchedulerService
             scheduler = services.get(SchedulerService)
         configurable = (config or {}).get("configurable", {})
-        user_id = configurable.get(
-            "user_id", configurable.get("thread_id", "unknown")
-        )
-        chat_id = configurable.get("chat_id", user_id)
+
+        # Lấy chat_id làm định danh chính (duy nhất cho mỗi conversation)
+        # user_id từ Telegram/Discord = chat_id, nên dùng chat_id để list
+        chat_id = configurable.get("chat_id")
+        user_id = configurable.get("user_id", configurable.get("thread_id"))
+
+        # Ưu tiên lọc theo chat_id, fallback về user_id
+        list_key = chat_id if chat_id else user_id
 
         try:
-            jobs = await scheduler.list_jobs(user_id, chat_id=chat_id)
+            # List all jobs và filter phía app để đảm bảo hiển thị đúng
+            all_jobs = await scheduler.list_all_jobs(include_inactive=False)
+
+            # Filter: jobs mà user hiện tại có thể thấy
+            # - jobs có chat_id = current chat_id (gửi tới user này)
+            # - jobs có user_id = current user_id (được tạo bởi user này)
+            jobs = [
+                j for j in all_jobs
+                if j.chat_id == list_key or j.user_id == user_id
+            ]
         except Exception as e:
             return f"❌ Lỗi khi lấy danh sách schedules: {e}"
 
@@ -221,9 +234,11 @@ class ScheduleToolkit:
             else:
                 sched = f"mỗi {j.schedule_params.get('minutes', '?')} phút"
 
+            # Hiển thị interface nào sẽ nhận kết quả
+            interface_info = f"→ {j.interface_type}:{j.chat_id}" if j.chat_id else ""
             lines.append(
                 f"• `{j.job_id}` — {j.description or j.task[:60]}\n"
-                f"  Lịch: {sched} | Tạo: {j.created_at[:16]}"
+                f"  Lịch: {sched} | {interface_info} | Tạo: {j.created_at[:16]}"
             )
 
         return "\n".join(lines)
@@ -240,12 +255,26 @@ class ScheduleToolkit:
             from agent.services.scheduler.scheduler import SchedulerService
             scheduler = services.get(SchedulerService)
         configurable = (config or {}).get("configurable", {})
-        user_id = configurable.get(
-            "user_id", configurable.get("thread_id", "unknown")
-        )
-        chat_id = configurable.get("chat_id", user_id)
+
+        # Lấy chat_id và user_id từ config
+        chat_id = configurable.get("chat_id")
+        user_id = configurable.get("user_id", configurable.get("thread_id"))
 
         try:
+            # Kiểm tra job tồn tại trước
+            task = await scheduler.storage.get_task(job_id)
+            if not task:
+                return f"❌ Không tìm thấy task `{job_id}`."
+
+            # Cho phép hủy nếu:
+            # 1. user_id khớp với task.user_id
+            # 2. chat_id khớp với task.chat_id (người nhận notification)
+            if task.user_id != user_id and task.chat_id != chat_id:
+                return (
+                    f"❌ Bạn không có quyền hủy task `{job_id}`. "
+                    f"Task này được tạo bởi user khác."
+                )
+
             success = await scheduler.remove_job(job_id, user_id, chat_id=chat_id)
         except Exception as e:
             return f"❌ Lỗi khi hủy schedule: {e}"
