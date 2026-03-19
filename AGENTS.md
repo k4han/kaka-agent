@@ -1,12 +1,16 @@
 # AGENTS.md
 
-## Ngôn ngữ giao tiếp
-- Mọi trao đổi, thảo luận, giải thích, comment (issue, PR, review) **sử dụng tiếng Việt**.
-- Ưu tiên diễn đạt rõ ràng, súc tích, tập trung vào vấn đề kỹ thuật.
+## Communication
+- Use Vietnamese for all communication with users and in collaboration workflows (issues, PRs, reviews, explanations).
+- Source code and technical elements in the codebase must be in English, including variable names, function names, class names, file names, docstrings, and code comments.
+- Prioritize clear, concise wording focused on technical issues.
 
 ## Commit message
-- **Bắt buộc viết commit message bằng tiếng Anh**.
-- Nên tuân theo Conventional Commits.
+- **Commit messages must be written in English**.
+- Prefer following Conventional Commits.
 
-## Quản lý môi trường & dependency
-- Dự án **sử dụng `uv`** để quản lý Python và dependencies.
+## Environment & dependency
+- The project **uses `uv`** to manage Python and dependencies.
+
+## State persistence
+- Prefer following the existing style and patterns already present in the codebase.
