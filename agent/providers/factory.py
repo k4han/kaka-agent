@@ -2,7 +2,6 @@ from typing import Any, Optional
 
 from langchain_openai import ChatOpenAI
 
-from agent.config import settings
 from agent.providers.registry import (
     ProviderRegistry,
     _format_model_value,

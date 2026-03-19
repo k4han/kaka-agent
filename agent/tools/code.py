@@ -19,7 +19,6 @@ from agent.utils.sandbox import (
     ExecutionResult,
     build_safe_env,
 )
-from agent.utils.runtime_context import get_current_working_dir
 
 # ===================== Constants =====================
 

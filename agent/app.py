@@ -55,8 +55,8 @@ async def shutdown(interface_registry, bot_manager, scheduler):
         logger.error(f"Error closing runtime provider: {e}", exc_info=True)
 
     try:
-        from agent.tools.bash_tools.manager import TerminalSessionManager
         from agent.services.core.provider import services
+        from agent.tools.bash_tools.manager import TerminalSessionManager
         if services.has(TerminalSessionManager):
             session_manager = services.get(TerminalSessionManager)
             session_manager.close_all_sessions()
@@ -70,6 +70,7 @@ async def shutdown(interface_registry, bot_manager, scheduler):
 async def run_agent():
     logger.info("Starting Kaka-Agent v2...")
 
+    from agent.core.agent_runtime import AgentRuntimeProvider
     from agent.dashboard.interface import DashboardInterface
     from agent.interfaces.acp.interface import ACPInterface
     from agent.interfaces.api.interface import ApiInterface
@@ -81,7 +82,6 @@ async def run_agent():
     )
     from agent.providers.factory import get_dashboard_configured_model_options
     from agent.runtime.interface_registry import InterfaceRegistry
-    from agent.core.agent_runtime import AgentRuntimeProvider
     from agent.services.bots.bot_manager import BotManager
     from agent.services.core.config_store import ConfigStore
     from agent.services.core.container import init_services

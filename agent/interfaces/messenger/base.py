@@ -6,7 +6,6 @@ from typing import AsyncGenerator, Optional
 
 from agent.config import settings
 from agent.core.facade import AgentFacade
-from agent.utils.runtime_context import InterfaceProfile
 from agent.interfaces.base import BaseInterface
 
 logger = logging.getLogger(__name__)
