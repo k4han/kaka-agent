@@ -1,9 +1,10 @@
+from agent.services.provider import services
+
 from agent.providers.factory import (
     get_dashboard_configured_model_options,
     get_providers_config,
 )
 from agent.services.core.config_store import ConfigStore
-from agent.services.provider import services
 
 
 def test_dashboard_configured_model_options_only_uses_agent_providers(tmp_path):

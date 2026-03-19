@@ -1,9 +1,10 @@
 """Tests for ToolRegistry lazy-loading toolkit management."""
 
-import pytest
 from unittest.mock import MagicMock
 
-from agent.tools.registry import ToolRegistry, BaseToolkit
+import pytest
+
+from agent.tools.registry import BaseToolkit, ToolRegistry
 
 
 class MockToolkit:

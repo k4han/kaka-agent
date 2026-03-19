@@ -5,13 +5,13 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from agent.services.provider import services
 from fastapi import FastAPI
 from httpx import ASGITransport
 from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 
 from agent.interfaces.acp.interface import ACPInterface
 from agent.services.core.config_store import ConfigStore
-from agent.services.provider import services
 
 
 def _load_proxy_module():
